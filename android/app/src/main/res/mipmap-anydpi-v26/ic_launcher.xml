@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- crimson and gold, drawn as vectors (tools_dev/make_icon_mhxx.py; the mipmap PNGs are the same drawing) -->
+    <background android:drawable="@drawable/ic_mhxx_background" />
+    <foreground android:drawable="@drawable/ic_mhxx_foreground" />
+    <monochrome android:drawable="@drawable/ic_mhxx_monochrome" />
+</adaptive-icon>

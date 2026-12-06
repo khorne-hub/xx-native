@@ -1,0 +1,12 @@
+# Tunables: instructions whose immediate operand the port can change at run time
+# (tools/recompile.py makes them read rc_tunables[]). This folder's version (config/versions.json).
+# Format: <address> <original immediate> <name>  # what it is. Part of the code library's id (tools/build_game.py).
+#
+# -- widescreen (port/src/mhxx_wide.inc): the code's 400s for the top screen, as MH4U's and MH3U's top_rows --
+0x0085a4dc 400 top_rows    # full-screen pass with an 8-pixel border: clamp of its far edge (cmp)
+0x0085a4e0 400 top_rows    #   same clamp (movgt)
+0x009792e8 400 top_rows    # sCamera::Viewport::setupDraw, mode 0xa (virtual rect) on the top screen
+# -- end widescreen --
+0x004e1a38 20 uiStatusPlate::buff_reload   # (found by the 33 words around it; tools/version_map.py has no place for it) cUIOStatusPlate's update: `mov fp, #20`, an icon slot's turn in updates (60 FPS: in 1/60 of an update, mhxx_fps.cpp)
+0x004e1a50 1 uiStatusPlate::buff_tick_a    # the first slot's (plate +0xf0) `sub r0, r0, #1` an update
+0x004e1ae4 1 uiStatusPlate::buff_tick_b    # the second slot's (plate +0xfc)

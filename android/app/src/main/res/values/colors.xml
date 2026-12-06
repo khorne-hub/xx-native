@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Crimson and gold, as the app's icon (drawable/ic_launcher_*.xml; Look.java and app_palette.h have the same) -->
+    <color name="colorPrimary">#2A0A12</color>
+    <color name="colorPrimaryDark">#14050A</color>
+    <color name="colorAccent">#E2B65C</color>
+</resources>

@@ -1,0 +1,65 @@
+# Function entry points not in functions.tsv, for tools/recompile.py (this folder's version, config/versions.json).
+# indirect-target: reached through a function pointer made at run time, as the native runtime's fallback interpreter
+# logged it (build/missing_entries.txt) or a recomp.gametest run found it. Addresses only, no game data.
+0x00100642	thumb	indirect-target
+0x00100c68	thumb	indirect-target
+0x00100cd4	thumb	indirect-target
+0x0010b2d4	thumb	indirect-target
+0x00140b00	arm	indirect-target
+0x002ef5fc	thumb	indirect-target
+0x00300514	thumb	indirect-target
+# indirect-target: reached on a phone (the app's log), 2026-11-25
+0x00109aa8	thumb	indirect-target
+0x002b9f44	arm	indirect-target
+0x002f2bd4	thumb	indirect-target
+0x208c1930	arm	indirect-target
+0x208c247c	arm	indirect-target
+0x208c2adc	arm	indirect-target
+0x208c2de0	arm	indirect-target
+0x208c3010	arm	indirect-target
+0x208d3258	arm	indirect-target
+0x208ed9fc	arm	indirect-target
+0x208ee820	arm	indirect-target
+0x20910338	arm	indirect-target
+0x209104d0	arm	indirect-target
+# indirect-target: reached on a phone, 2026-11-25
+0x00103350	thumb	indirect-target
+0x00103370	thumb	indirect-target
+0x00103b58	thumb	indirect-target
+0x002f2d18	thumb	indirect-target
+0x209206f4	arm	indirect-target
+0x209206f8	arm	indirect-target
+0x2092137c	arm	indirect-target
+0x209238c4	arm	indirect-target
+0x20923900	arm	indirect-target
+# indirect-target: interpreted on the phones and in the PC runner with the library bf138ff2650661bd (every Generations run\nof 2026-11-26 to 29, "interpreting ..., which is not recompiled code"): mostly virtual functions of the .cro modules
+0x00107bf8	thumb	indirect-target
+0x2041be84	arm	indirect-target
+0x20790378	arm	indirect-target
+0x207903a4	arm	indirect-target
+0x207903b8	arm	indirect-target
+0x207903bc	arm	indirect-target
+0x2079042c	arm	indirect-target
+0x2079044c	arm	indirect-target
+0x20790730	arm	indirect-target
+0x207907c0	arm	indirect-target
+0x20790c94	arm	indirect-target
+0x20790cac	arm	indirect-target
+0x20790ebc	arm	indirect-target
+0x20791060	arm	indirect-target
+0x20791078	arm	indirect-target
+0x20794054	arm	indirect-target
+0x207940b8	arm	indirect-target
+0x207940bc	arm	indirect-target
+0x208a0e68	arm	indirect-target
+0x208a0e80	arm	indirect-target
+0x208a0eec	arm	indirect-target
+0x208a10f4	arm	indirect-target
+0x208a1c24	arm	indirect-target
+0x208a1c54	arm	indirect-target
+0x208a2010	arm	indirect-target
+0x208a2094	arm	indirect-target
+0x208b0894	arm	indirect-target
+0x208b09ec	arm	indirect-target
+0x20922558	arm	indirect-target
+0x20922560	arm	indirect-target

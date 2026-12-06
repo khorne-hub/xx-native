@@ -1,0 +1,147 @@
+{
+  "_comment": "MHXX (Japan, base 1.0 and the 1.4 update, the latter with the English or the Spanish community patch) and MH Generations (USA 1.0) on the native port: one app, four code libraries. Hashes of the decompressed code.bin and exheader per known version, and each one's key. Add entries only from dumps you verified yourself; never commit the files. config: the folder holding that version's tables (functions.tsv, extra_entries.txt, hooks.txt, tunables.txt, symbols.txt, mt_classes.tsv, port_map.txt). target: the tables hold this version's own addresses. Each version's .cro modules are read from the player's own RomFS when the library is built (tools/cro.py).",
+  "game": {
+    "key": "mhxx",
+    "name": "Monster Hunter XX / Monster Hunter Generations",
+    "program_ids": [
+      "0004000000197100",
+      "0004000000187000"
+    ]
+  },
+  "versions": [
+    {
+      "key": "xx_jpn_v140",
+      "name": "MHXX JPN v1.4 (update 0004000E00197100, title version 4224, with the player's own translation)",
+      "target": true,
+      "config": "config/xx",
+      "program_id": "0004000000197100",
+      "update_title_id": "0004000E00197100",
+      "title_version": 4224,
+      "exheader_sci_sha1": "d446b72cfb2cc5aca945f82df06cbc146b1e7de7",
+      "code_sha1": "94819d0901a37d072825abd6128f29fc07088197",
+      "code_size": "0xC71000",
+      "segments": {
+        "text": [
+          "0x00100000",
+          "0x00AF2438"
+        ],
+        "rodata": [
+          "0x00BF3000",
+          "0x0013EF64"
+        ],
+        "data": [
+          "0x00D32000",
+          "0x0003ECA8"
+        ],
+        "bss": [
+          "0x00D70CA8",
+          "0x00072624"
+        ]
+      },
+      "port_map": "config/xx/port_map.txt",
+      "region": "JPN",
+      "modules": "/modules_MasterRelease"
+    },
+    {
+      "key": "xx_jpn_v140_es",
+      "name": "MHXX JPN v1.4 with the community Spanish patch (the same update 0004000E00197100 and title version 4224, its own code and roSwkbd module; docs/research/xx-spanish-patch.md)",
+      "target": true,
+      "config": "config/xx",
+      "program_id": "0004000000197100",
+      "update_title_id": "0004000E00197100",
+      "title_version": 4224,
+      "exheader_sci_sha1": "d446b72cfb2cc5aca945f82df06cbc146b1e7de7",
+      "code_sha1": "52d0abb147be4ec4661a429a27d7bc2302aee7b9",
+      "code_size": "0xC71000",
+      "segments": {
+        "text": [
+          "0x00100000",
+          "0x00AF2438"
+        ],
+        "rodata": [
+          "0x00BF3000",
+          "0x0013EF64"
+        ],
+        "data": [
+          "0x00D32000",
+          "0x0003ECA8"
+        ],
+        "bss": [
+          "0x00D70CA8",
+          "0x00072624"
+        ]
+      },
+      "code_past_text": [
+        "0x00BF2560",
+        "0x00BF2950"
+      ],
+      "port_map": "config/xx/port_map.txt",
+      "region": "JPN",
+      "modules": "/modules_MasterRelease"
+    },
+    {
+      "key": "xx_jpn_v100",
+      "name": "MHXX JPN v1.0 (base game 0004000000197100, no update; Japanese)",
+      "target": true,
+      "config": "config/xx10",
+      "program_id": "0004000000197100",
+      "title_version": 0,
+      "exheader_sci_sha1": "316dd8a7f47d243c03aa8d423afaa78e9a56a9fe",
+      "code_sha1": "a88fbb044f78fcd3f9e274a7c2be57fca8f16d45",
+      "code_size": "0xC65000",
+      "segments": {
+        "text": [
+          "0x00100000",
+          "0x00AE5700"
+        ],
+        "rodata": [
+          "0x00BE6000",
+          "0x0013DF1C"
+        ],
+        "data": [
+          "0x00D24000",
+          "0x00040BE0"
+        ],
+        "bss": [
+          "0x00D64BE0",
+          "0x00072564"
+        ]
+      },
+      "port_map": "config/xx10/port_map.txt",
+      "region": "JPN",
+      "modules": "/modules_MasterRelease"
+    },
+    {
+      "key": "gen_usa_v100",
+      "name": "MH Generations USA v1.0 (base game 0004000000187000, no update)",
+      "target": true,
+      "config": "config/gen",
+      "program_id": "0004000000187000",
+      "title_version": 0,
+      "exheader_sci_sha1": "e5f3bbf74711600ad6eaa1807a3919f4163294b1",
+      "code_sha1": "df25a41fe0d61c4cb4666285b25f0a2529fde3f8",
+      "code_size": "0xCEA000",
+      "segments": {
+        "text": [
+          "0x00100000",
+          "0x00B1EC0C"
+        ],
+        "rodata": [
+          "0x00C1F000",
+          "0x0017A4BC"
+        ],
+        "data": [
+          "0x00D9A000",
+          "0x0004FC40"
+        ],
+        "bss": [
+          "0x00DE9C40",
+          "0x000721CC"
+        ]
+      },
+      "port_map": "config/gen/port_map.txt",
+      "region": "USA",
+      "modules": "/modules_MasterRelease_US"
+    }
+  ]
+}

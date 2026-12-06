@@ -1,0 +1,5 @@
+# Accepted names for MHXX JPN v1.4 (update 0004000E00197100, title version 4224). Format: <address> <name> [# note]
+# Names are ours unless a note says otherwise; the original source names are unknown.
+0x00100000 entry                    # crt0 entry point
+0x0084c5f4 MtDTI::MtDTI             # (this, name, parent, size, arg4, flags, id), found by tools/mt_dti.py
+0x00b86110 ro_unresolved            # what static.crs's 1763 import slots hold until ldr:ro patches them (a module's export)

@@ -1,0 +1,7 @@
+# The MH4U port code's addresses (config/port_addresses.txt, MH4U USA v1.3.0) that have an equivalent in this folder's
+# version (config/versions.json "port_map"): <MH4U address> <this game's address> <name>  # how it was found.
+# Every port address not listed here is unknown to the runtime (port/src/game_addr.h GameAddr::Known false). Not in the
+# library's id.
+0x0010d934 0x0012df5c SVC_SLEEP_THREAD   # nn::svc::SleepThread (s64 ns in r0:r1), `mov r0, r0; svc 0x0A; bx lr`: what updateFrameTiming (0x00881830, the same code as XX v1.4's) calls at +0x32c and +0x4ac
+0x006442f8 0x00881830 CALL_GAME_RETURN   # sMain::updateFrameTiming (sMain slot 7): the return address CallGame64 calls the game with, its own address as MH4U's
+0x010571d4 0x00d3edfc FRAME_COUNTER  # sLtRender +0x6b08, counted and copied there once a frame (0x00a06b0c), as MH4U's 0x00bf672c does

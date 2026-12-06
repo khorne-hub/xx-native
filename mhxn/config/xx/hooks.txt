@@ -1,0 +1,151 @@
+# Hook points: recompiled game functions that the port's native code can wrap or replace
+# (see RHookFn in tools/recomp/runtime/recomp.h). This folder's version's addresses (config/versions.json).
+# Format: <address> <name>  # purpose. Adding or removing one changes the generated code and the code library's id
+# (tools/build_game.py ID_FILES), so every player builds the library again.
+#
+# A hook point in a .cro module is at the module's slot (tools/cro.py, from 0x20000000): <slot address> <name>.
+0x20bc55a0 uUILobbyHud::move          # roVillage, vtable slot 9 (a unit's update): the village HUD's; shows a module's hook point runs
+# -- widescreen and the field of view (port/src/mhxx_wide.inc; docs/research/mhxx-widescreen.md) --
+0x002d5094 uFestaCamera::getProjMatrix      # widescreen, fov: vtable slot 20 of uFestaCamera, uQuestCamera (the hunt's), uVillageCamera and uSubSceneCamera
+0x00254bdc uFreeCamera::getProjMatrix       # widescreen, fov (slot 20; the same code as MH4U's)
+0x00402470 uMotionCamera::getProjMatrix     # widescreen, fov: the cutscenes' cameras (slot 20; mZoom +0xc0, mFovType +0xd4)
+0x0087f670 nDraw::Scene::Scene              # wide render: the main scene target W rows (sLtRender's constructor gives 240 x 400)
+0x0087a5ac nDraw::DisplayBuffer::init       # wide render: the top screen's display buffers W rows (sLtRender::initGraphics)
+0x00984af4 sCamera::Viewport::updateRegion  # wide render: the top viewports' regions over W rows (and the transfer rows)
+0x0084b0c8 uGUI::draw                       # wide render: the 2D picture (rGUI: menus, talk, the HUD) in the middle 400 rows (slot 12)
+0x00837838 nGUI::Draw::begin                # wide render: a 2D pass's projection from the cDraw's viewport (research: trace_layout)
+# -- end widescreen --
+# The picture's options (port/src/mhxx_gfx.inc): each class's draw into a pass, vtable slot 12 (r0 the unit, r1 the cDraw)
+0x002d1ff4 uBloomFilter::render       # bloom
+0x0059ea20 uMotionBlurFilter::render  # motion_blur
+0x002d851c uMultiBlurFilter::render   # motion_blur
+0x001e1ebc uDOFFilter::render         # depth_of_field
+0x002d3294 uBokehFilter::render       # depth_of_field
+0x005a65b8 uRadialBlurFilter::render  # radial_blur
+0x00257ad0 uHazeFilter::render        # haze
+0x0099544c uEffect::render            # effects: uEffect, uProofEffect, uMHProofEffect, and uCameraEffect's (its draw, the word before, falls into it)
+0x0040b8a8 uSimpleEffect::render      # effects
+0x00257664 uGsParticle::render        # effects
+0x009973c4 uGrass2::render            # grass: the maps' grass fields
+0x0088e120 sMain::updateFrameTiming   # sMain vtable slot 7, the frame limiter (MH4U's code: +0x2c rate, +0x30 cap, +0x34 fps, +0x5c delta): the frame-rate cap and pacing
+# Instruction hook points (a name with `@`, tools/recompile.py): the hook runs right before that instruction. The 60 FPS
+# fixes (port/src/mhxx_fps.cpp, docs/research/mhxx-60fps.md): what the game steps once per update, not by its delta.
+0x0088e588 @sMain::updateFrameTiming.cap  # before the division by the cap (s3, read at +0x464): the cap again when the port sets one (a patched code may read another)
+0x0025c044 @sPlayer::combo_countdown      # the two-button window's countdown store (player +0x10c8 = countdown - 1.0 an update): less the frame's share
+0x204a9d1c @uEm060::jump_a_pos_x          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9d30 @uEm060::jump_a_pos_y          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9d44 @uEm060::jump_a_pos_z          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9d58 @uEm060::jump_a_vel_x          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9d6c @uEm060::jump_a_vel_y          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9d80 @uEm060::jump_a_vel_z          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9d90 @uEm060::jump_a_acc_y          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9e10 @uEm060::jump_b_pos_x          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9e24 @uEm060::jump_b_pos_y          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9e38 @uEm060::jump_b_pos_z          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9e4c @uEm060::jump_b_vel_x          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9e60 @uEm060::jump_b_vel_y          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9e74 @uEm060::jump_b_vel_z          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9e84 @uEm060::jump_b_acc_y          # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9f70 @uEm060::hop_c_pos_y           # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9f84 @uEm060::hop_c_vel_y           # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9f94 @uEm060::hop_c_acc_y           # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9fdc @uEm060::hop_d_pos_y           # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204a9ff0 @uEm060::hop_d_vel_y           # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x204aa000 @uEm060::hop_d_acc_y           # roEm060, a store of a jump that steps once per update (pos += vel; vel += acc; acc.y += jerk)
+0x20456070 @uEm057::jump_pos_x            # roEm057, a store of a move that steps once per update (pos += vel; vel += acc)
+0x20456080 @uEm057::jump_pos_y            # roEm057, a store of a move that steps once per update (pos += vel; vel += acc)
+0x20456090 @uEm057::jump_pos_z            # roEm057, a store of a move that steps once per update (pos += vel; vel += acc)
+0x204560a4 @uEm057::jump_vel_x            # roEm057, a store of a move that steps once per update (pos += vel; vel += acc)
+0x204560b4 @uEm057::jump_vel_y            # roEm057, a store of a move that steps once per update (pos += vel; vel += acc)
+0x204560c8 @uEm057::jump_vel_z            # roEm057, a store of a move that steps once per update (pos += vel; vel += acc)
+0x00a5cffc sPlayer::mashed                # "mashed this update" (local player; new presses 0x5f0 or stick turns): the holds mashed out of count it once an update
+0x00280a48 @uUITutorial::wait_countdown    # uUITutorial::move (slot 9): its +0x54 wait runs down by 1.0 an update (`vstr s1, [r4, #0x54]`)
+# Timers counted in updates (port/src/mhxx_fps.cpp StepHook): @step:r<base>:s<value>:<field>:<dec|inc>:<what>, the store of the field
+0x0039a374 @step:r4:s0:7c:dec:cUIOPanelBase.wait   # cUIOPanelBase slot 19's callee: a touch panel's +0x7c wait, 1.0 an update
+0x2022bbf0 @step:r0:s1:1bc:dec:uEm024.timer_a      # roEm024: an action's timer (movement block +0x1bc), 1.0 an update
+0x2022c20c @step:r0:s1:1bc:dec:uEm024.timer_b      # roEm024: another action's
+0x203aa118 @step:r0:s0:1bc:inc:uEm046.timer        # roEm046: an action's timer counted up, 1.0 an update
+0x204189a0 @step:r0:s0:1bc:inc:uEm055.timer_a      # roEm055: an action's timer counted up
+0x20419f38 @step:r0:s1:1bc:dec:uEm055.timer_b      # roEm055: an action's timer counted down
+0x2041b64c @step:r0:s0:1bc:dec:uEm055.timer_c      # roEm055: another one
+0x207c0e64 @step:r0:s3:1bc:dec:uEms004.timer       # roEms004 (a small monster): an action's timer counted down
+0x008bb2f4 uEnemy::addPartDamage      # damage numbers By hit: (monster, part, total, ?), once per hit from the hit steps (port/src/hunt_aids.cpp XxPartDamage, hunt_aids_xx.inc)
+# Playing together, the MHGU port's three options (port/src/xx_online.cpp; docs/research/mhxx-online.md)
+0x008c1a0c uEnemy::nandoRow                # (monster, column): its row of the difficulty table, column 0 the health (monster_hp_*)
+0x008b2c20 uEnemy::netReceive              # (monster, ?, message): a monster's network message, byte 1 the sender (sync_small_monsters)
+0x00a86fec sQuestSelector::filter          # (list, quest, counter type): a quest in the counter's list (village_in_hub)
+0x00463608 sQuestSelector::categories      # (selector): the categories built from the list, as an area starts (village_in_hub)
+0x0045ea1c sQuestSelector::category        # (selector, slot): a category by the area type's table (village_in_hub)
+0x0045b7c0 sQuestSelector::lookup          # (selector, quest): its rQuestData, from the DLC, loaded or in the list (village_in_hub)
+0x20c4005c uUIQuestCounter::update         # roVillage, vtable slot 9: the quest counter's update (village_in_hub: L / R)
+0x20c3fdf0 uUIQuestCounter::draw           # roVillage, vtable slot 18: the quest counter's draw (village_in_hub)
+# -- crossplay research (docs/research/crossplay.md) --
+0x009cfd34 sNetwork::startService           # the network service a menu starts: r3 its mode (0xf local and online play over the console's P2P library, 3 and 5 the engine's own local driver over the wireless); MH4N_NET_MODE tests another
+# The game's P2P-library wrapper (a command queue: +0x9c the command, its worker runs it; docs/research/crossplay.md):
+# traced with MH4N_XTRACE=1 (port/src/hooks.cpp xtrace), each "xt:" point
+0x00377b64 xt:req01
+0x00375350 xt:req02
+0x00374c30 xt:req03
+0x00375c44 xt:req04
+0x0037600c xt:req05
+0x00377628 xt:req06
+0x00375bfc xt:req07
+0x00375f4c xt:req08
+0x00374cfc xt:req09
+0x00375308 xt:req0a
+0x00376a90 xt:req0b19
+0x0037d328 xt:req0c
+0x00375f94 xt:req16
+0x0037adf0 xt:req1b
+0x0037c058 xt:req1c
+0x0037ae58 xt:req1e
+0x00377afc xt:req21
+0x0037aef4 xt:req26
+0x0037aeac xt:req27
+0x00379af0 xt:req28
+0x00379a80 xt:req29
+0x00378498 xt:req2a
+0x00378d1c xt:req2b
+0x00378cd4 xt:req2c
+0x00378518 xt:req2d
+0x00377874 xt:exe06
+0x00374d60 xt:exe09
+0x0037596c xt:exe0a
+0x0037d390 xt:exe0c
+0x0037ce44 xt:exe0f
+0x0037c96c xt:exe11
+0x00376d58 xt:exe16
+0x0037da40 xt:exe1a
+0x0037b038 xt:exe1b
+0x0037c104 xt:exe1c
+0x0037b468 xt:exe1e
+0x0037de38 xt:exe1f
+0x0037d870 xt:exe20
+0x0037816c xt:exe21
+0x00376fdc xt:exe22
+0x0037b78c xt:exe26
+0x0037a554 xt:exe28
+0x00379f64 xt:exe29
+0x00378718 xt:exe2a
+0x003797a4 xt:exe2c
+0x00378a88 xt:exe2d
+0x003785d8 xt:psend
+0x0037af3c xt:precv
+0x00865fc0 xt:ses28
+0x00861d6c xt:ses29
+0x00862558 xt:ses30
+0x00864dec xt:ses31
+0x00862d10 xt:ses32
+0x0086578c xt:ses33
+0x008619c4 xt:ctx34
+0x008616ec xt:ctx35
+# The messages the two games write differently (crossplay with MHGU: port/src/xx_xplay.cpp), and the RPC send
+0x0054bba0 xt:rpcsend     # sRemoteProcedure's send (from its null check): r1 the message, r2 the destination, r3 the flags, [sp] a u32
+0x003af708 xt:chatW       # nFestaNetwork::netChatTextData writer (vtable slot 6)
+0x003af240 xt:chatR       # its reader (slot 7)
+0x003b29f0 xt:gcW         # netGuildCardData writer
+0x003b2898 xt:gcR         # its reader
+0x003c69b0 xt:sysW        # netPlayerSystemInfoRequestData writer
+0x003c64bc xt:sysR        # its reader
+0x003b245c xt:dlcW        # netDLCQuestImage writer
+0x003b2380 xt:dlcR        # its reader

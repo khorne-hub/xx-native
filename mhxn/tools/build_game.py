@@ -540,6 +540,10 @@ def main(argv=None) -> int:
             version = game_version.find(args.game_version, versions)
         except game_version.VersionError as e:
             raise SystemExit(str(e)) from None
+        # (fix1208) not another edition's code, laid out elsewhere: its library would jump to nowhere at the start, after
+        # hours of building on a phone (a later print of XX with an update inside, taken for 1.0 as it has none beside)
+        if (problem := game_version.layout_problem(version, header)) and not args.any_version:
+            raise SystemExit(problem)
     else:
         version = check_version(header, code, args.versions)
     if version:

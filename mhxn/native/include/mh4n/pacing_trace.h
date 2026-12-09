@@ -90,6 +90,12 @@ enum Kind : std::uint32_t {
     kGuestSleep = 62,     // a guest thread called SleepThread (value: the time asked for, us)
     kGuestSleepFrom = 63, // ... from this guest address (its return address, lr)
     kGuestSleepEnded = 64, // a thread's sleep ended early: another thread waits for it to end (value: the sleep's lr)
+    // (fix1208-ritmo) which picture of the top screen a publication carries, and what the app makes of a new game frame:
+    // a new swap published with the picture of the one before is a game frame the screen never shows
+    kPublishTop = 65,     // the top screen's shared picture published (value: the submission that drew it, its low 31
+                          // bits; the high bit: the framebuffer's second buffer)
+    kAppGameFrame = 66,   // the app saw a new game frame published (value: 1 its top picture is new, 0 the one shown,
+                          // 2 not finished yet: kept back)
 };
 
 struct Entry {

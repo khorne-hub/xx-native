@@ -34,7 +34,7 @@ import java.util.Locale;
  * reads the folder again while its window is open. MHGU for Android has the same screen with the same texts.
  */
 public class PicturesActivity extends Activity {
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
     private static final int SIDE = 256;
 
     private boolean es, busy;

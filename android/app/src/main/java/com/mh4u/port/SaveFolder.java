@@ -47,7 +47,7 @@ import java.util.Map;
  * the app's own save_backups/<date>, never into the shared folder.
  */
 final class SaveFolder {
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
     static final String SUB = "MHXX save", MARKER = ".mhxx-in-use";  // (the folder: the app's, both games' saves in it)
     static final String ZEROS = "00000000000000000000000000000000";
     static final String[] TITLES = {Game.XX.titleLow, Game.GEN.titleLow};

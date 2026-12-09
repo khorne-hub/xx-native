@@ -62,6 +62,18 @@ final class Game {
         String idFile() { return "libmhxx_" + key + ".id"; }
         /** "Monster Hunter XX 1.4", for the player's messages. */
         String title() { return game.name + " " + label; }
+        /**
+         * (fix1208) Where its code's read-only data starts (the exheader's, mhxn config/versions.json's segments): a
+         * translation or a code mod never moves it, another edition of the game does (Dump.editionProblem).
+         */
+        long roAddress() {
+            switch (key) {
+                case "xx_jpn_v140": case "xx_jpn_v140_es": return 0x00BF3000L;
+                case "xx_jpn_v100": return 0x00BE6000L;
+                case "gen_usa_v100": return 0x00C1F000L;
+                default: return 0;
+            }
+        }
     }
 
     static final Version XX14 = new Version("xx_jpn_v140", XX, "1.4", true, 4224,

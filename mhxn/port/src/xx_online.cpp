@@ -35,8 +35,12 @@
 //    a quest-wide index) get the same code but no master: every game runs them itself (status flag 0x80, "simulated
 //    here"), so each player sees them elsewhere. Here, per area, one player is their master (the first one there: claims
 //    over the room's port messages), its game sends their actions (flag 8), the others' copies follow them (0x80
-//    cleared); alone in an area, as the game made them. A filter in the per-monster receive (uEnemy::netReceive) drops
-//    small monster messages from a player in another area, and those reaching the master.
+//    cleared). Only that area's small monsters are marked, only while this hunter stands there with another one; as
+//    this hunter walks out of the area (the game lets the area's monsters go before the area byte changes) or its area
+//    changes, at once, and at any other moment, the monsters marked get their own two bits back and no other one is
+//    written (solo play keeps the game's own). A filter in the per-monster
+//    receive (uEnemy::netReceive) lets a small monster's message through only into a copy marked to follow, from the
+//    master it follows, in its area.
 //
 // Crossplay (MH4N_XPLAY): every game plays as the original, the emulators' too: all three stay off.
 #include "xx_online.h"
@@ -156,6 +160,11 @@ u32 call_return = 0;
 bool hooked_hp = false, hooked_sync = false, hooked_village = false;
 std::atomic<int> trace{0};
 std::atomic<int> trace_ms{3000};  // (research: xx_online_trace_ms, the quest trace's period)
+// (tests, one game alone: xx_online_test_state 1 marks the area's small monsters as their master would, 2 as a follower
+// would, with no other hunter there; xx_online_test_old 1 marks as 1.0.2.6 did: every small monster in the slots,
+// kept until the areas settle, no cut when this hunter's area changes)
+std::atomic<int> test_state{0};
+std::atomic<bool> test_old{false};
 std::string dump_tag;  // (research: xx_online_dump)
 std::mutex dump_mutex;
 
@@ -375,16 +384,33 @@ void NandoRow(RCtx* ctx, RFunc original) {
 namespace {
 
 // ================================================================ 3. small monsters
+// Marked only while this console's hunter stands in an area with another hunter, and only the small monsters of that
+// area: 8 over the monster's own 0x80 on the master's game, neither on the others' (their copies replay what the
+// master sends). At any other moment (alone, the sync off, out of the quest, and at once as this hunter walks out of
+// its area or its area byte changes, before the 0.7 s that settle the areas) every monster this file marked gets its
+// own two bits back, and no other one is ever written: a solo game's small monsters stay exactly as the game made them.
+// (The 1.0.2.6 marks outlived a change of area: the game kept the old area's marked small monster, as a synced one, and
+// unloaded its module, roEmsNNN, under it: "bad guest memory access" in the unloaded module at the next call through
+// its vtable, as players reported; and its solo writes forced 0x80 on small monsters that never have it.)
 int g_area = -1;                 // this console's area while it takes part (-1: off)
 bool g_master = false;           // master of the area's small monsters
 bool g_claiming = false;         // our claim (kept while we stay in the area)
+int g_state = 0;                 // 0 the game's own way, 1 runs them (master), 2 follows g_master_slot
+int g_master_slot = -1;          // whose small monsters this console's copies follow (state 2)
 // each player's area, debounced: a new value counts once read for STABLE_S
 constexpr double STABLE_S = 0.7;
 struct SlotArea {
-    int stable = -1, cand = -1;
+    int stable = -1, cand = -1, raw = -1;
     double since = 0;
 };
 std::array<SlotArea, 4> slot_areas;
+// the small monsters this file marked, each with its own 8 / 0x80 bits from before (put back on unmarking)
+struct Marked {
+    u32 monster = 0, info = 0;
+    u16 id = 0;
+    u32 bits = 0;
+};
+std::vector<Marked> marked;
 
 int SlotAreaRaw(RCtx* ctx, u32 splayer, int i) {
     const u32 p = rd32(ctx, splayer + SPLAYER_UNITS + 4u * static_cast<u32>(i));
@@ -395,6 +421,7 @@ void AreasUpdate(RCtx* ctx, u32 splayer, double now) {
     for (int i = 0; i < 4; ++i) {
         const int v = SlotAreaRaw(ctx, splayer, i);
         SlotArea& s = slot_areas[i];
+        s.raw = v;
         if (v == s.stable) {
             s.cand = v;
             continue;
@@ -402,6 +429,23 @@ void AreasUpdate(RCtx* ctx, u32 splayer, double now) {
         if (v != s.cand) s.cand = v, s.since = now;
         else if (now - s.since >= STABLE_S) s.stable = v;
     }
+}
+
+bool ValidArea(int a) { return a >= 0 && a < 0xff; }  // (255 or none: between areas, loading)
+
+// A hunter's move flags (uPlayerQuest +0x23a8, xx_arts.cpp's "flags"): bit 16 is set as the hunter walks out of an area
+// and stays set through the change, seconds before the game lets the old area's monsters go and unloads their modules
+// (the area byte changes only once the new area is up, after that). XX v1.4 and v1.0 (seen in runs); Generations'
+// +0x21ec found by the same code (the hunter's move set-ups set bit 16 of it, 47 of them in its code.bin, XX's 58).
+constexpr u32 HUNTER_MOVE_FLAGS_XX = 0x23a8, HUNTER_MOVE_FLAGS_GEN = 0x21ec, MOVE_CARRIED = 0x10000;
+u32 HunterMoveFlags() {
+    return T == &XX14 || T == &XX10 ? HUNTER_MOVE_FLAGS_XX : T == &GEN ? HUNTER_MOVE_FLAGS_GEN : 0;
+}
+
+/// Whether this hunter is on its way out of its area (or in another move that carries it): the sync is cut then.
+bool Leaving(RCtx* ctx, u32 splayer, int me) {
+    const u32 at = HunterMoveFlags(), h = at ? rd32(ctx, splayer + SPLAYER_UNITS + 4u * static_cast<u32>(me)) : 0;
+    return Sane(h) && (rd32(ctx, h + at) & MOVE_CARRIED) != 0;
 }
 
 bool IsZako(RCtx* ctx, u32 en, u32* info) {
@@ -413,14 +457,54 @@ bool IsZako(RCtx* ctx, u32 en, u32* info) {
     return id >= ZAKO_FIRST && id != 0xffff;
 }
 
-void SetFlags(RCtx* ctx, u32 info, u32 set, u32 clear) {
-    const u32 v = rd32(ctx, info + ST_FLAGS), n = (v | set) & ~clear;
+Marked* FindMarked(u32 monster, u32 info, u16 id) {
+    for (Marked& m : marked) {
+        if (m.monster == monster && m.info == info && m.id == id) return &m;
+    }
+    return nullptr;
+}
+
+void SetBits(RCtx* ctx, u32 info, u32 bits) {
+    const u32 v = rd32(ctx, info + ST_FLAGS), n = (v & ~(F_MASTER | F_LOCAL)) | bits;
     if (n != v) wr32(ctx, info + ST_FLAGS, n);
+}
+
+/// Every marked small monster still in sEnemy's slots (the same monster, status block and id) gets its own bits back;
+/// the list is emptied (one gone from the slots is never written again). `keep_area` >= 0: the monsters of that area,
+/// with `state` > 0, stay marked (the caller marks them again). Returns how many got their bits back.
+int UnmarkAll(RCtx* ctx, int state = 0, int keep_area = -1) {
+    const u32 sen = rd32(ctx, T->senemy);
+    std::vector<Marked> kept;
+    int n = 0;
+    for (u32 k = 0; Sane(sen) && k < 10; ++k) {
+        const u32 en = rd32(ctx, sen + T->slots + 4 * k);
+        u32 info = 0;
+        if (!IsZako(ctx, en, &info)) continue;
+        const Marked* m = FindMarked(en, info, static_cast<u16>(rd16(ctx, info + ST_ID)));
+        if (m == nullptr) continue;
+        if (state > 0 && keep_area >= 0 && static_cast<int>(rd8(ctx, en + C_AREA)) == keep_area) {
+            kept.push_back(*m);
+            continue;
+        }
+        SetBits(ctx, info, m->bits);
+        ++n;
+    }
+    marked.swap(kept);
+    return n;
 }
 
 bool ClaimsArea(int slot, int area, double now) {
     const ClaimIn& c = claims[slot];
     return c.claim && c.area == area && now - c.at < CLAIM_STALE_S;
+}
+
+void SyncOff(RCtx* ctx, bool in_quest, const char* why) {
+    if (!marked.empty()) {
+        const int n = in_quest ? UnmarkAll(ctx) : 0;
+        marked.clear();
+        Log(fmt::format("xx online: small monsters as the game runs them ({}; {} given their own marks back)", why, n));
+    }
+    g_area = -1, g_claiming = false, g_master = false, g_state = 0, g_master_slot = -1;
 }
 
 void SyncFrame(RCtx* ctx, bool in_quest) {
@@ -430,75 +514,146 @@ void SyncFrame(RCtx* ctx, bool in_quest) {
     if (now - last < 0.033) return;
     last = now;
     if (!hooked_sync || !Opts().sync_small || Crossplay() || !in_quest) {
-        if (g_area >= 0 && was > 0) {  // (turned off in a quest: the area's small monsters back to the game's own way)
-            const u32 sen = rd32(ctx, T->senemy);
-            for (u32 k = 0; Sane(sen) && in_quest && k < 10; ++k) {
-                u32 info = 0;
-                if (IsZako(ctx, rd32(ctx, sen + T->slots + 4 * k), &info)) SetFlags(ctx, info, F_LOCAL, F_MASTER);
-            }
-            Log("xx online: small monsters as the game runs them");
-        }
-        g_area = -1, g_claiming = false, g_master = false, was = -1;
+        if (was > 0 || !marked.empty()) SyncOff(ctx, in_quest, !in_quest ? "out of the quest" : "the sync off");
+        g_area = -1, g_claiming = false, g_master = false, g_state = 0, g_master_slot = -1, was = -1;
+        sent_area = -2, sent_claim = -1;
         return;
     }
     const u32 sen = rd32(ctx, T->senemy), spl = rd32(ctx, T->splayer);
-    const int me = MySlot(ctx);
-    if (!Sane(sen) || !Sane(spl)) {
-        g_area = -1, g_claiming = false, g_master = false;
+    if (!Sane(sen) || !Sane(spl)) {  // (the quest's monsters gone: nothing of ours to give back)
+        marked.clear();
+        g_area = -1, g_claiming = false, g_master = false, g_state = 0, g_master_slot = -1;
         return;
     }
+    const int me = MySlot(ctx);
     if (me < 0) return;  // (keep the last state: a passing glitch)
     AreasUpdate(ctx, spl, now);
+    if (trace.load(std::memory_order_relaxed) >= 3) {  // (research: this hunter's area bytes and flags as they change)
+        static std::array<u8, 0x10> was_bytes{};
+        static u32 was_flags = 0;
+        const u32 h = rd32(ctx, spl + SPLAYER_UNITS + 4u * static_cast<u32>(me));
+        if (Sane(h)) {
+            std::array<u8, 0x10> b{};
+            for (u32 i = 0; i < b.size(); ++i) b[i] = static_cast<u8>(rd8(ctx, h + 0xcf0 + i));
+            const u32 f = rd32(ctx, h + 0x23a8);
+            if (b != was_bytes || f != was_flags) {
+                std::string hex;
+                for (const u8 x : b) hex += fmt::format("{:02x}", x);
+                Log(fmt::format("xx online: hunter +cf0 {} flags {:08x} (at {})", hex, f,
+                                std::chrono::duration_cast<std::chrono::milliseconds>(
+                                    std::chrono::system_clock::now().time_since_epoch()).count()));
+                was_bytes = b, was_flags = f;
+            }
+        }
+        static std::string was_slots;
+        std::string slots;
+        for (u32 k = 0; k < 10; ++k) {
+            const u32 en = rd32(ctx, sen + T->slots + 4 * k);
+            u32 info = 0;
+            if (IsZako(ctx, en, &info)) {
+                slots += fmt::format(" {}:{:08x}/{:x}/a{}", k, en, rd32(ctx, info + ST_FLAGS) & 0xff, rd8(ctx, en + C_AREA));
+            }
+        }
+        if (slots != was_slots) {
+            Log(fmt::format("xx online: small monsters in the slots:{} (at {})", slots.empty() ? " none" : slots,
+                            std::chrono::duration_cast<std::chrono::milliseconds>(
+                                std::chrono::system_clock::now().time_since_epoch()).count()));
+            was_slots = slots;
+        }
+    }
     const int area = slot_areas[me].stable;
-    const bool in_area = area >= 0 && area < 0xff;  // (255 or none: between areas, loading)
+    const bool in_area = ValidArea(area);
     int here = 0;
     if (area != g_area) g_claiming = false;  // (a new area: claims start over)
-    bool other_claim = false, lower_claim = false;
+    bool lower_claim = false;
+    int master_slot = -1;
     {
         std::lock_guard lock(net_mutex);
         for (int i = 0; i < 4; ++i) {
             if (!in_area || slot_areas[i].stable != area) continue;
             ++here;
             if (i != me && ClaimsArea(i, area, now)) {
-                other_claim = true;
+                if (master_slot < 0) master_slot = i;
                 if (i < me) lower_claim = true;
             }
         }
     }
     if (g_claiming && lower_claim) g_claiming = false;  // (arrived together: the lower player number keeps it)
-    if (!g_claiming && !other_claim && in_area) g_claiming = true;  // nobody runs this area: we do
+    if (!g_claiming && master_slot < 0 && in_area) g_claiming = true;  // nobody runs this area: we do
     if (g_claiming != (sent_claim == 1) || area != sent_area || now - last_sent > 0.5) {
-        const u8 body[2] = {static_cast<u8>(area), static_cast<u8>(g_claiming)};
+        const u8 body[2] = {static_cast<u8>(in_area ? area : 0xff), static_cast<u8>(g_claiming)};
         Send(MSG_CLAIM, static_cast<u8>(me), body, sizeof body);
         sent_area = area, sent_claim = g_claiming, last_sent = now;
     }
     g_area = area, g_master = g_claiming;
-    const bool shared = here > 1;
-    const int state = !shared ? 0 : g_master ? 1 : 2;
+    // this hunter's area as read now: a change cuts the sync at once (the game lets the old area's monsters go and
+    // unloads their modules as the new area comes; none of them may be left marked), the claims wait for STABLE_S
+    const bool old = test_old.load(std::memory_order_relaxed);
+    const bool leaving = !old && Leaving(ctx, spl, me);
+    const bool settled = in_area && (old || slot_areas[me].raw == area) && !leaving;
+    int state = !settled || here <= 1 ? 0 : g_master ? 1 : master_slot >= 0 ? 2 : 0;
+    if (const int t = test_state.load(std::memory_order_relaxed); t == 1 || t == 2) {
+        state = settled ? t : 0;
+        master_slot = state == 2 ? (me == 0 ? 1 : 0) : -1;
+    }
+    g_state = state, g_master_slot = state == 2 ? master_slot : -1;
     if (state != was) {
-        Log(fmt::format("xx online: player {}, area {}, {} hunter(s) here: small monsters {}", me, area, here,
+        Log(fmt::format("xx online: player {}, area {}, {} hunter(s) here: small monsters {}{}", me, area, here,
                         state == 0 ? "local (as the game runs them)" : state == 1 ? "run here, sent to the others"
-                                                                       : "follow the master"));
+                                                                       : "follow the master",
+                        state == 2 ? fmt::format(" (player {})", master_slot) : std::string()));
         was = state;
     }
+    if (state == 0) {
+        if (!marked.empty()) {
+            const int n = UnmarkAll(ctx);
+            if (trace.load(std::memory_order_relaxed) > 0) {
+                Log(fmt::format("xx online: {} small monster(s) given their own marks back ({})", n,
+                                leaving ? "this hunter on its way out of the area"
+                                : !settled ? "this hunter's area changing" : "alone in the area"));
+            }
+        }
+        return;
+    }
+    // the monsters of another area (one that walked out, or the old area's on the way out) get their own bits back
+    if (!old) UnmarkAll(ctx, state, area);
     for (u32 k = 0; k < 10; ++k) {
+        const u32 en = rd32(ctx, sen + T->slots + 4 * k);
         u32 info = 0;
-        if (!IsZako(ctx, rd32(ctx, sen + T->slots + 4 * k), &info)) continue;
-        if (state == 1) SetFlags(ctx, info, F_MASTER | F_LOCAL, 0);
-        else if (state == 2) SetFlags(ctx, info, 0, F_MASTER | F_LOCAL);
-        else SetFlags(ctx, info, F_LOCAL, F_MASTER);
+        if (!IsZako(ctx, en, &info) || (!old && static_cast<int>(rd8(ctx, en + C_AREA)) != area)) continue;
+        const u16 id = static_cast<u16>(rd16(ctx, info + ST_ID));
+        const Marked* m = FindMarked(en, info, id);
+        if (m == nullptr) {
+            marked.push_back({en, info, id, rd32(ctx, info + ST_FLAGS) & (F_MASTER | F_LOCAL)});
+            m = &marked.back();
+        }
+        // the master's: 8 (its actions are sent) over the monster's own 0x80 (some kinds, Aptonoth, have it, others
+        // never: a pack's, as area 2's of the Jurassic Frontier; forcing it on them changes how they act); the others':
+        // neither, their copies replay what the master sends
+        SetBits(ctx, info, state != 1 ? 0 : old ? F_MASTER | F_LOCAL : (m->bits & F_LOCAL) | F_MASTER);
     }
 }
 
 }  // namespace
 
-// The per-monster receive (r0 the monster, r2 the message: byte 1 the sender's player number): a small monster's
-// message is dropped on its master's game (a moment of two masters: ours stays) and from a player in another area.
+// The per-monster receive (r0 the monster, r2 the message: byte 1 the sender's player number). The game never sends a
+// small monster's message (it marks none of them its master's): every one comes from a console that syncs them. This
+// console takes one only into a copy it marked to follow, in its own area, from the master it follows there; any
+// other (the sync off or this console running them, another area, the area changing, a monster this file didn't mark,
+// a sender byte out of range) is dropped, so nothing from the room reaches a small monster the game runs itself.
 void EmReceive(RCtx* ctx, RFunc original) {
     u32 info = 0;
-    if (T != nullptr && g_area >= 0 && IsZako(ctx, ctx->r[0], &info)) {
-        const int sender = static_cast<int>(rd8(ctx, ctx->r[2] + 1));
-        if (g_master || sender < 0 || sender > 3 || slot_areas[sender].stable != g_area) {
+    if (T != nullptr && IsZako(ctx, ctx->r[0], &info)) {
+        const u32 en = ctx->r[0], msg = ctx->r[2];
+        const int sender = msg != 0 ? static_cast<int>(rd8(ctx, msg + 1)) : -1;
+        const bool take = g_state == 2 && sender >= 0 && sender <= 3 && sender == g_master_slot &&
+                          slot_areas[sender].stable == g_area && static_cast<int>(rd8(ctx, en + C_AREA)) == g_area &&
+                          FindMarked(en, info, static_cast<u16>(rd16(ctx, info + ST_ID))) != nullptr;
+        if (!take) {
+            if (trace.load(std::memory_order_relaxed) >= 2) {
+                Log(fmt::format("xx online: a small monster's message from player {} dropped (state {}, monster {} in area {})",
+                                sender, g_state, rd16(ctx, info + ST_ID), rd8(ctx, en + C_AREA)));
+            }
             rc_hook_return(ctx);
             return;
         }
@@ -1002,8 +1157,10 @@ void TraceFrame(RCtx* ctx, bool in_quest, int area_type) {
     for (u32 k = 0; Sane(sen) && k < 10; ++k) {
         const u32 en = rd32(ctx, sen + T->slots + 4 * k), info = Sane(en) ? rd32(ctx, en + T->em_status) : 0;
         if (!Sane(info)) continue;
-        Log(fmt::format("xx online:  em {} {:08X} id {} flags {:08X} area {} at ({:.0f}, {:.0f}, {:.0f}) health {}/{}", k,
-                        en, rd16(ctx, info + ST_ID), rd32(ctx, info + ST_FLAGS), rd8(ctx, en + C_AREA),
+        Log(fmt::format("xx online:  em {} {:08X} id {} kind {:04X} flags {:08X} area {}{} at ({:.0f}, {:.0f}, {:.0f}) "
+                        "health {}/{}", k, en, rd16(ctx, info + ST_ID), T->em_small ? rd16(ctx, en + T->em_small - 7) : 0,
+                        rd32(ctx, info + ST_FLAGS), rd8(ctx, en + C_AREA),
+                        FindMarked(en, info, static_cast<u16>(rd16(ctx, info + ST_ID))) ? " (marked)" : "",
                         F32(rd32(ctx, info + 0x40)), F32(rd32(ctx, info + 0x44)), F32(rd32(ctx, info + 0x48)),
                         static_cast<s32>(rd32(ctx, info + 0x360)), static_cast<s32>(rd32(ctx, info + 0x364))));
     }
@@ -1091,6 +1248,10 @@ bool SetOption(const std::string& key, const std::string& value) {
         trace.store(std::atoi(value.c_str()));
     } else if (key == "xx_online_test_village_clear") {
         test_clear.store(on);
+    } else if (key == "xx_online_test_state") {
+        test_state.store(std::atoi(value.c_str()));
+    } else if (key == "xx_online_test_old") {
+        test_old.store(on);
     } else if (key == "xx_online_trace_ms") {
         trace_ms.store(std::clamp(std::atoi(value.c_str()), 100, 60000));
     } else if (key == "xx_online_count_unlocked") {
@@ -1130,7 +1291,8 @@ void Install(int version, const RCodeInfo& info, Platform* p, u32 ret, void (*lo
     hooked_hp = hooked_sync = hooked_village = false;
     g_village.store(false), village_job.store(false), pass = Pass::Idle, have_village = false, list_ptr = 0;
     parked.clear(), hub_before.clear();
-    g_area = -1, g_master = g_claiming = false;
+    g_area = -1, g_master = g_claiming = false, g_state = 0, g_master_slot = -1;
+    marked.clear(), slot_areas = {};
     town.store(-1);
     {
         std::lock_guard lock(net_mutex);

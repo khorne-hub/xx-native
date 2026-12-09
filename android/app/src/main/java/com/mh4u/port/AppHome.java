@@ -39,7 +39,7 @@ import java.util.Locale;
  * as MHGU for Android's AppHome.
  */
 final class AppHome {
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
     private static final String MARK = "home.txt", MOVED = "home_moved.txt";
     // (what is never copied or repaired: what is made again)
     private static final String[] SKIP = {"cache", "shots"};

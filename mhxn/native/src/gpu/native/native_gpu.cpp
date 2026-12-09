@@ -42,6 +42,7 @@
 #include <thread>
 #include <tuple>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -950,6 +951,12 @@ public:
             } else {
                 const u32 vaddr = command.words[1];
                 const u32 paddr = vaddr == 0 ? 0 : host_.VirtualToPhysical(vaddr).value_or(vaddr);
+                vc_list_paddr_ = paddr, vc_list_bytes_ = command.words[2];
+                if (VcCheck() != 0 && ++vc_lists_told_ <= 12) {
+                    MH4N_LOG(Info, kLog, "vertex cache check: a command list at {:08x} (+{:x}), words {:08x} {:08x} {:08x} {:08x} {:08x}",
+                             paddr, command.words[2], command.words[0], command.words[3], command.words[4], command.words[5],
+                             command.words[6]);
+                }
                 if (AheadSyncTest() && EnsureFront()) {
                     front_->PushList(paddr, command.words[2]);  // (the test's way: decoded there now, then replayed)
                     ReplayAhead();
@@ -1687,6 +1694,7 @@ public:
             add("touch_shape_turns", shape_turns_told_);
             add("touch_shape_wrong", shape_wrong_);
         }
+        if (order_wrong_ != 0) add("touch_order_wrong", order_wrong_);  // (fix1208: since the start)
         if (!ready_check_keys_.empty()) {  // (MH4N_READY_KEYS_CHECK: since the start)
             add("ready_key_checks", ready_key_checks_);
             add("ready_key_mismatches", ready_key_mismatches_);
@@ -1792,6 +1800,9 @@ public:
         add("vcache_copy_kb", frame_.vcache_copy_bytes >> 10);
         add("vcache_drops", frame_.vcache_drops);
         add("vcache_resets", frame_.vcache_resets);
+        add("vcache_whole", frame_.vcache_whole);
+        add("vcache_whole_kb", frame_.vcache_whole_bytes >> 10);
+        add("vcache_changed", frame_.vcache_changed);
         add("vcache_entries", vcache_.size());
         add("plcache_hits", frame_.plcache_hits);
         add("plcache_misses", frame_.plcache_misses);
@@ -1977,6 +1988,7 @@ private:
         // the vertex cache (VcLookup): buffers bound where an earlier copy is, and their bytes; buffers copied into it, and
         // their bytes; copies let go because their memory was written; the times it was emptied
         u64 vcache_hits = 0, vcache_hit_bytes = 0, vcache_misses = 0, vcache_copy_bytes = 0, vcache_drops = 0, vcache_resets = 0;
+        u64 vcache_whole = 0, vcache_whole_bytes = 0, vcache_changed = 0;  // (VcWhole: the uses checked whole, their bytes, the copies found old)
         u64 plcache_hits = 0, plcache_misses = 0;  // ... the pull draws' lists and tables (PlLookup)
         // screen targets (gpu3): pictures that were the target's own image; hand-overs at a write, at a VBlank and at a
         // ping-pong; the pixels they copied and owed; owed pixels taken back (the expected clear did not come) and owed
@@ -6992,8 +7004,10 @@ private:
             into += now - lap;
             lap = now;
         };
-        if (!touch_phase_ && color_address == touch_source_ && color_address != 0) {
-            // (render2: the turn told by its first draw's framebuffer size and viewport)
+        if ((!touch_phase_ || TouchOrderCheckOn()) && turn_first_size_ == 0 && color_address == touch_source_ &&
+            color_address != 0) {
+            // (render2: the turn told by its first draw's framebuffer size and viewport; fix1208: also a turn the order
+            // took for the hidden touch screen's, whose first draw may show it is the top screen's: TouchTurnByShape)
             TouchTurnByShape(u64{size_word} ^ (u64{pica::BitsOf(regs[kRegViewportSizeX], 0, 24)} << 22) ^
                                  (u64{pica::BitsOf(regs[kRegViewportSizeY], 0, 24)} << 40) ^ (u64{regs[kRegViewportCorner]} * 0x9E3779B1ull),
                              regs[kRegViewportSizeX], regs[kRegViewportSizeY]);
@@ -9217,7 +9231,64 @@ private:
     struct VcEntry : VcRange {
         u64 offset = 0;            // its copy, in the vertex ring's buffer
         u64 spot = 0;              // VcSpot of the guest memory when it was copied
+        u64 full = 0;              // (MH4N_VCACHE_CHECK) VcFull of it
+        std::vector<u8> whole;     // (VcWholeMax) the guest bytes it was copied from, compared at each use
     };
+    // MH4N_VCACHE_CHECK=1 (research): every hit of either cache hashes its whole guest range again and logs the hits whose
+    // memory changed with no write told (a stale copy drawn); =2 also copies those again.
+    static int VcCheck() {
+        static const int on = [] {
+            const char* v = std::getenv("MH4N_VCACHE_CHECK");
+            return v != nullptr ? std::atoi(v) : 0;
+        }();
+        return on;
+    }
+    // A use of a copy of up to this many bytes (MH4N_VCACHE_WHOLE, default 4096; 0 none) compares all of the guest memory
+    // it copies, not only VcSpot's sample: a menu's vertices (its bars and slots, a few KB) change in a few bytes the sample
+    // need not see, and MH3U's equipment box was seen alternating between two weapons' sharpness and slots on a Mali-G57
+    // MC1 since the cache came (1.0.2.5), with no write the cache was told of found on the PC. A copy found changed is made
+    // again (vcache_changed). The bytes are kept beside the copy and compared at each use (memcmp: the MH3U village's 377
+    // such uses a frame, 342 KB of its 1.26 MB taken from the cache, vcache_whole_kb); the large buffers, a model's, keep
+    // the sample.
+    static u64 VcWholeMax() {
+        static const u64 max = [] {
+            const char* v = std::getenv("MH4N_VCACHE_WHOLE");
+            return v != nullptr ? std::strtoull(v, nullptr, 10) : u64{4096};
+        }();
+        return max;
+    }
+    static u64 VcFull(const u8* p, u64 n) {
+        u64 h = n * 0x100000001B3ull;
+        u64 i = 0;
+        for (; i + 8 <= n; i += 8) {
+            u64 x;
+            std::memcpy(&x, p + i, 8);
+            h = (h ^ x) * 0x100000001B3ull;
+            h ^= h >> 29;
+        }
+        for (; i < n; ++i) h = (h ^ p[i]) * 0x100000001B3ull;
+        return h;
+    }
+    // (MH4N_VCACHE_CHECK) where the copies come from: VRAM (the CPU writes it with no flush) or FCRAM, counted by 1 MB
+    void VcWhere(const char* what, u32 paddr, u64 bytes) {
+        const bool vram = paddr >= 0x18000000u && paddr < 0x18600000u;
+        if (vc_list_bytes_ != 0 && paddr < vc_list_paddr_ + vc_list_bytes_ && vc_list_paddr_ < paddr + bytes && ++vc_in_list_ <= 50) {
+            MH4N_LOG(Warning, kLog, "vertex cache check: a {} at {:08x} (+{:x}) inside the command list at {:08x} (+{:x})", what,
+                     paddr, bytes, vc_list_paddr_, vc_list_bytes_);
+        }
+        const u32 mb = paddr >> 20;
+        if (vc_where_.insert((vram ? 0x80000000u : 0u) | (mb << 1) | (what[0] == 'i' ? 1u : 0u)).second) {
+            MH4N_LOG(Info, kLog, "vertex cache check: a {} copied from {} {:08x} (+{:x})", what, vram ? "VRAM" : "memory", paddr,
+                     bytes);
+        }
+    }
+    void VcStale(const char* what, const VcRange& e, u64 bytes, u32 count, u32 stride) {
+        ++vc_stale_;
+        if (vc_stale_ <= 200 || vc_stale_ % 1000 == 0) {
+            MH4N_LOG(Warning, kLog, "vertex cache check: a stale {} at {:08x} (+{:x}, {} x {} bytes), {} so far",
+                     what, e.paddr, bytes, count, stride, vc_stale_);
+        }
+    }
     static u64 VcSpot(const u8* p, u64 n) {
         u64 h = n * 0x100000001B3ull;
         if (n < 64) {  // (a short one whole: the samples below would read past its end)
@@ -9241,6 +9312,20 @@ private:
         const u64 guest = u64{b.source_stride} * b.vertex_count;
         const u64 spot = VcSpot(b.source, guest);
         VcEntry& e = vcache_[VcKey{b.source, b.vertex_count, b.stride, b.source_stride}];
+        const bool whole = guest <= VcWholeMax();
+        if (e.valid && e.spot == spot && whole) {
+            ++frame_.vcache_whole;
+            frame_.vcache_whole_bytes += guest;
+            if (e.whole.size() != guest || std::memcmp(e.whole.data(), b.source, guest) != 0) {
+                ++frame_.vcache_changed;
+                if (VcCheck() != 0) VcStale("vertex buffer (whole)", e, guest, b.vertex_count, b.source_stride);
+                e.valid = false;
+            }
+        }
+        if (e.valid && e.spot == spot && !whole && VcCheck() != 0 && VcFull(b.source, guest) != e.full) {
+            VcStale("vertex buffer", e, guest, b.vertex_count, b.source_stride);
+            if (VcCheck() >= 2) e.valid = false;
+        }
         if (e.valid && e.spot == spot) {
             ++frame_.vcache_hits;
             frame_.vcache_hit_bytes += b.Bytes();
@@ -9257,6 +9342,11 @@ private:
         e.bytes = static_cast<u32>(std::min<u64>(guest, 0xFFFFFFFFu));
         e.offset = at;
         e.spot = spot;
+        if (whole) e.whole.assign(b.source, b.source + guest);
+        if (VcCheck() != 0) {
+            e.full = VcFull(b.source, guest);
+            VcWhere("vertex buffer", b.source_paddr, guest);
+        }
         e.valid = true;
         VcIndex(e);
         return vcache_base_ + at;
@@ -9324,6 +9414,8 @@ private:
         u64 offset = 0;            // its list's words, then its table's, in the vertex ring's buffer
         u32 kept = 0;              // the triangles the table names (WritePullTriangles)
         u64 spot = 0;
+        u64 full = 0;              // (MH4N_VCACHE_CHECK)
+        std::vector<u8> whole;     // (VcWholeMax) the list's guest bytes, compared at each use
     };
     static bool VcPagesOn() {  // (render2) MH4N_VC_PAGES=0: VcDrop looks at every entry, as before
         static const bool on = Render2On("MH4N_VC_PAGES");
@@ -9340,6 +9432,20 @@ private:
         const u64 spot = VcSpot(d.index_source, bytes);
         PlEntry& e = plcache_[PlKey{d.index_source, d.count, static_cast<u8>(d.index_source_u16 ? 1 : 0),
                                     static_cast<u8>(d.topology)}];
+        const bool whole = bytes <= VcWholeMax();
+        if (e.valid && e.spot == spot && whole) {
+            ++frame_.vcache_whole;
+            frame_.vcache_whole_bytes += bytes;
+            if (e.whole.size() != bytes || std::memcmp(e.whole.data(), d.index_source, bytes) != 0) {
+                ++frame_.vcache_changed;
+                if (VcCheck() != 0) VcStale("index list (whole)", e, bytes, d.count, d.index_source_u16 ? 2u : 1u);
+                e.valid = false;
+            }
+        }
+        if (e.valid && e.spot == spot && !whole && VcCheck() != 0 && VcFull(d.index_source, bytes) != e.full) {
+            VcStale("index list", e, bytes, d.count, d.index_source_u16 ? 2u : 1u);
+            if (VcCheck() >= 2) e.valid = false;
+        }
         if (!(e.valid && e.spot == spot)) {
             const u64 at = vcache_next_;
             vcache_next_ += room;
@@ -9353,6 +9459,11 @@ private:
             e.offset = at;
             e.kept = kept;
             e.spot = spot;
+            if (whole) e.whole.assign(d.index_source, d.index_source + bytes);
+            if (VcCheck() != 0) {
+                e.full = VcFull(d.index_source, bytes);
+                VcWhere("index list", d.index_source_paddr, bytes);
+            }
             e.valid = true;
             VcIndex(e);
             ++frame_.plcache_misses;
@@ -9486,6 +9597,15 @@ private:
         static const bool on = Render2On("MH4N_TOUCH_SHAPE");
         return on;
     }
+    // (fix1208) The order's guess checked against the turn's first draw (TouchTurnByShape); MH4N_TOUCH_ORDER_CHECK=0: not
+    static bool TouchOrderCheckOn() {
+        static const bool on = [] {
+            const char* v = std::getenv("MH4N_TOUCH_ORDER_CHECK");
+            return v == nullptr || *v != '0';
+        }();
+        return on;
+    }
+    u64 order_wrong_ = 0;  // (fix1208) turns the order took for the touch screen's that were the top screen's
     // The table is bounded (64 shapes): a new shape takes the place of the least recently used one that never ended a top
     // screen's turn. One that did is never forgotten (it would be learnt again from nothing, and could pass for the touch
     // screen's); with the table full of those a new shape is counted in spare_shape_, which is never a candidate.
@@ -9530,6 +9650,27 @@ private:
         // (the touch screen's 240 x 320, with the guard band a game draws around it: XX's first draw of the touch screen's
         // turn has 248 x 336; the top screen's 400 rows and more are never taken)
         turn_touch_size_ = turn_viewport_x_ >= 240 && turn_viewport_x_ <= 256 && turn_viewport_y_ >= 320 && turn_viewport_y_ <= 352;
+        // (fix1208, #mh-bug-reports "lag with the second screen hidden") A turn the order took for the hidden touch screen's
+        // (NoteScreenTransfer: four transfers alternating, or the queue holding its transfer) whose first draw into the
+        // target has the top screen's size (400 rows or more: 248x400, 424, 520 and 528 in MH4U, MH3U and XX; the touch
+        // screen's are 248x336) is the top screen's: its draws are made. In a quest XX draws its touch screen three frames
+        // in five, the turns go T B T B T T T B, and the turn after the fourth alternation was the top screen's own: all its
+        // draws were left out and the top screen showed its last picture again, silently (no wrong shape is logged for a
+        // turn the order told). A player's video, a Moto g9 play at 30 FPS: 20.7 new pictures a second with the touch screen
+        // hidden, one game frame in four never shown, against 29.5 shown; the FPS counter said 30 both ways.
+        // MH4N_TOUCH_ORDER_CHECK=0: as before (a measurement aid).
+        if (touch_phase_) {
+            if (turn_viewport_y_ >= 400 && TouchOrderCheckOn()) {
+                touch_phase_ = false;
+                ++order_wrong_;
+                if (order_wrong_ == 1 || order_wrong_ == 100 || order_wrong_ % 10000 == 0) {
+                    MH4N_LOG(Info, kLog, "a turn the order took for the hidden touch screen's began with the top screen's "
+                                         "shape {:016x} ({}x{}): its draws are made ({} so far)",
+                             size_word, turn_viewport_x_, turn_viewport_y_, order_wrong_);
+                }
+            }
+            return;  // (the touch screen's, as the order said: left out, its shape learnt at its transfer)
+        }
         const bool hidden = touch_forced_hidden_ || TouchDutyHidden() ||
                             (touch_skip_enabled_.load(std::memory_order_relaxed) && !touch_shown_.load(std::memory_order_relaxed));
         if (!TouchShapeOn() || !hidden) {
@@ -9602,6 +9743,9 @@ private:
     bool pull_prefill_indices_ = false;  // the pull draws' indices are filled on the CPU first (Mali; EnsureRenderer)
     // the vertex cache (VcLookup): its room in the vertex ring's buffer, the next free byte there, its copies
     u64 vcache_bytes_ = 0, vcache_base_ = 0, vcache_next_ = 0;
+    u64 vc_stale_ = 0;  // (MH4N_VCACHE_CHECK) the stale hits seen
+    std::unordered_set<u32> vc_where_;  // (MH4N_VCACHE_CHECK) the regions told (VcWhere)
+    u32 vc_list_paddr_ = 0, vc_list_bytes_ = 0, vc_lists_told_ = 0, vc_in_list_ = 0;  // (MH4N_VCACHE_CHECK) the list being run
     std::unordered_map<VcKey, VcEntry, VcKeyHash> vcache_;
     std::unordered_map<PlKey, PlEntry, PlKeyHash> plcache_;  // the pull draws' lists and tables there (PlLookup)
     std::unordered_map<u32, std::vector<VcRange*>> vc_pages_;  // (render2) both caches' entries by guest page (VcIndex)

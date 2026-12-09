@@ -54,7 +54,7 @@ void Log(const char* format, ...) {
     va_start(ap, format);
     vsnprintf(text, sizeof text, format, ap);
     va_end(ap);
-    __android_log_print(ANDROID_LOG_INFO, "MH3U", "gpu driver: %s", text);
+    __android_log_print(ANDROID_LOG_INFO, "MHXX", "gpu driver: %s", text);
     std::fprintf(stderr, "[Info] GPU driver: %s\n", text);  // (log.txt)
 }
 

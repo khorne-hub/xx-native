@@ -145,8 +145,12 @@ std::string hunt_bars_fit_name(ImFont* font, float size, const std::string& name
 
 void hunt_bars_drag(const SDL_FRect& top, const float block[4], float dx, float dy, float* px, float* py) {
     if (top.w <= 0 || top.h <= 0) return;
-    const float right = std::clamp(block[2] + dx, top.x + (block[2] - block[0]), top.x + top.w);
-    const float y = std::clamp(block[1] + dy, top.y, std::max(top.y, top.y + top.h - (block[3] - block[1])));
+    // (fix1208) from their own place once they have one, as the FPS counter: the place they were last drawn at lags a
+    // drag, and each move of the drag between two frames was lost: they followed the finger or the mouse slowly, and
+    // hardly went down (a player of the MHGU port's PC)
+    const float r0 = *px >= 0 && *py >= 0 ? top.x + *px * top.w : block[2], y0 = *px >= 0 && *py >= 0 ? top.y + *py * top.h : block[1];
+    const float right = std::clamp(r0 + dx, top.x + (block[2] - block[0]), top.x + top.w);
+    const float y = std::clamp(y0 + dy, top.y, std::max(top.y, top.y + top.h - (block[3] - block[1])));
     *px = (right - top.x) / top.w, *py = (y - top.y) / top.h;
 }
 

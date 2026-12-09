@@ -32,7 +32,7 @@ import java.io.OutputStream;
  * pasó. El port de MHGU tiene la misma pantalla.
  */
 public class ProfileZipActivity extends Activity {
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
     private static final int PICK = 1;
     private static final long MOST = 160L << 20;  // (a profile's .zip is far smaller: the runtime turns down past 128 MB)
 

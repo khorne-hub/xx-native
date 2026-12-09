@@ -59,7 +59,7 @@ import java.util.zip.ZipInputStream;
 public class ImportActivity extends Activity {
     static final String KIND = "kind";
     static final int CHEATS = 0, MOD_ZIP = 1, MOD_FOLDER = 2;
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
     private static final int PICK = 1;
     private static final long MAX_CHEATS = 4L << 20;
     // (the game's title, Game.TITLE: MH3U 00040000000AE400, which has no update; an update's folder is still told apart)

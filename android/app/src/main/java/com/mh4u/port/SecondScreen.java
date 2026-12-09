@@ -39,7 +39,7 @@ import android.view.WindowManager;
  * Everything here runs on the interface thread.
  */
 final class SecondScreen {
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
 
     /** A presentation display apart from the game's came (true) or the last one went (false). */
     private static native void nativeDisplay(boolean present);

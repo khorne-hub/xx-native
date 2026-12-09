@@ -34,7 +34,7 @@ void Log(const char* format, ...) {
     va_start(ap, format);
     vsnprintf(text, sizeof text, format, ap);
     va_end(ap);
-    __android_log_print(ANDROID_LOG_INFO, "MH3U", "content: %s", text);
+    __android_log_print(ANDROID_LOG_INFO, "MHXX", "content: %s", text);
     std::fprintf(stderr, "[Info] App: %s\n", text);  // (log.txt)
 }
 

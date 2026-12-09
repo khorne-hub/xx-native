@@ -51,6 +51,16 @@ inline const GameVersion* game_version_by_code(const char* sha1) {
     return nullptr;
 }
 
+// (fix1208) Where a version's code's read-only data starts (its exheader's; mhxn config/versions.json's segments), 0 when
+// not listed: a translation or a code mod never moves it, another edition of the game does (Game.Version.roAddress)
+inline unsigned game_version_ro_address(const GameVersion* v) {
+    if (v == nullptr) return 0;
+    if (std::strcmp(v->key, "xx_jpn_v140") == 0 || std::strcmp(v->key, "xx_jpn_v140_es") == 0) return 0x00BF3000u;
+    if (std::strcmp(v->key, "xx_jpn_v100") == 0) return 0x00BE6000u;
+    if (std::strcmp(v->key, "gen_usa_v100") == 0) return 0x00C1F000u;
+    return 0;
+}
+
 // The version whose room id this is (Generations': an emulator's Generations room too), else null
 inline const GameVersion* game_version_by_room(unsigned long long room_id) {
     for (const GameVersion& v : kGameVersions)

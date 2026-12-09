@@ -2,6 +2,93 @@
 
 [Español más abajo](#español)
 
+## 1.0.2.7
+
+1.0.2.7 fixes what you reported in #mh-bug-reports after 1.0.2.6. **No need to build the game code again:** the code
+library is the same as 1.0.2.6's. On a phone, install it over the app you have: your save, your settings, your control
+profiles and your library stay as they are. On PC, unzip `MHXX-PC-1.0.2.7.zip` over your MHXX folder: the game code you
+built for 1.0.2.6 still works, for each of the four versions, and your saves stay in `%APPDATA%\MHXX`.
+
+
+### Fixed
+
+- **Online, a crash when changing areas with Sync small monsters on:** the sync left its marks on the small monsters of
+  the area you were leaving, and the game could close while it unloaded them. Now only the small monsters of your own
+  area are synced, only while another hunter is there, and each one gets its own state back as soon as you leave.
+  Sync small monsters stays on as it comes.
+- **Jaggi and Maccao that didn't attack, even alone:** the sync wrote on the small monsters with no one else in the
+  quest, and some of them (in the Jurassic Frontier, for one) lost the state that lets them attack. With no other hunter
+  it writes nothing now.
+- **Single-screen mode with the touch screen hidden felt choppy:** in a quest the app sometimes took a picture of the top
+  screen for one of the hidden touch screen's and left it out, so about 1 frame in 4 repeated the one before. Those
+  pictures are drawn now: at 30 FPS the long stutters (over 50 ms) are 2 to 4 times fewer, as smooth as with the touch
+  screen shown.
+- **The FPS counter tells the pictures you see:** when fewer of them reach the screen than the game makes, it shows both,
+  for example "30 FPS (21 shown)".
+- **Adreno 618 and Adreno 610 on their system driver (Vulkan 1.1):** the 618 drew coloured bars and blocks over the 3D
+  picture at a low 3D resolution (an MH4U report), and the 610s closed with a lost GPU, nearly always at 1x or 2x. Both now get
+  the Adreno fix's 3x floor, as the 619 does. It costs some speed on the 610: if your phone shows no bars and doesn't
+  close, you can turn it off (gear, **Graphics & Audio**, **Advanced**, **Adreno fix**: Off). A driver of your own
+  (Turnip) isn't affected.
+- **PowerVR GM9446, a black screen with sound:** its shared picture buffers came back empty, so the screens now reach
+  the display as pixels read back. To be confirmed by players with that GPU.
+- **Huawei Maleoon 910, a crash while building graphics:** its compiler closed the game with several graphics built at
+  once; they are built one at a time now, as on PowerVR.
+- **A menu that flickered or showed an old picture:** a menu that changes only a few bytes of what it draws (the weapon
+  stats, for one) could slip past the check that tells changed graphics apart. Small pieces are now compared whole.
+- **Hubs over mobile data:** the hub server's name is looked up with a time limit (the last address that worked is used
+  if the lookup doesn't answer), every address is tried, a failed try comes again after 5, 10 and 20 seconds and then
+  every 30, and the log says why it failed.
+- **Play with MHGU players, a player who goes silent:** the link counts as gone after 30 seconds (it was a minute), and
+  the server's name is looked up within 4 seconds.
+- **Build on this phone and the heat:** a hot phone now builds slower (fewer workers at once) instead of pausing for good.
+  It only pauses with the battery at 47 °C, for up to 5 minutes, and **Go on anyway** goes on at once. If Android stops
+  the app during the build, the build starts again by itself (up to 3 times), and when you open the app again.
+- **What you type stays out of the log:** while you type, the log no longer records the keys, and never letters, numbers
+  or symbols.
+- **System bars hidden again after a notification,** on phones where they stayed on screen: when the game gets the focus
+  back, or within 3 seconds (not in a window or in split screen).
+- **Controllers:** one that calls itself "Consumer Control" but has sticks and ABXY counts as a controller, and a
+  controller in keyboard mode is told with a notice.
+- **A controller removed while playing no longer closes the game.**
+- **Touch, a slide from R to X:** the wait after R is now long enough (700 ms) for the Insect Glaive's kinsect, and only
+  with the Insect Glaive: with any other weapon a slide from R presses the next button at once.
+- **Touch, the item bar's arrows** each bring the item on their own side (they were swapped).
+- **Touch, R while running:** a control that presses R while the stick's run holds it reaches the game as a new press.
+- **Single-screen mode, a touch screen that blinked:** a game menu that comes and goes quickly no longer makes the touch
+  screen blink in and out.
+- **Widescreen:** the speech bubbles and icons over the townsfolk, the Felynes' names, the map on the loading screen and
+  the mount and grab gauges are where the game puts them (at 20:9 the bubbles and names were off to the right, and the
+  loading screen's map moved with the HUD's map).
+- **Touch:** a Hunter Art's button with your own picture keeps the Art's ring, and in the touch arrangement the party's
+  name plates go where you move them, the corner too.
+- **XX without its update, from another edition:** a copy whose code is another edition's than the 1.0 the app knows is
+  told when you pick the folder and before a build, with what to do (add the 1.4 update), instead of a game that doesn't
+  start.
+- **Move the HUD:** the monster health bars are dragged from where they are drawn.
+- **Game files:** an encrypted or cut-short copy of the game is told before a build, with what to do, and a library made
+  for another game, version or update says so.
+- **PC:** on Proton or Wine (Steam Deck, Linux) the game code builder runs from a folder of its own and says clearly when
+  it can't run; where the system has no vertical-blank wait, the pacing follows the monitor's refresh rate; and a window
+  that stays black for a minute switches to showing the picture another way.
+- **Gather everything in one press:** with your pouch full of one of the point's items it stopped at the first roll; now
+  it goes on with the rest.
+- **Frame generation, a smear beside a moving hunter:** where the hunter or a monster moves one way and the ground
+  another, each pixel of the made picture now takes the motion that fits it, so the ground no longer drags along with
+  them. On the same pictures, about a fifth fewer badly made spots.
+- **Adreno 650 and others on a Vulkan 1.1 system driver, rectangles in the bloom:** every pass now covers its whole
+  picture. To be confirmed by players with that GPU.
+- **Bowgun aim on a wide screen:** the crosshair (R held) came out right of the middle, about an eighth of the screen on
+  a 20:9 phone; now it is in the middle, where the shots go.
+- **Back on the system's GPU driver after one of your own,** the error screen came until
+  `user/cache/pipelines/driver-*.bin` was deleted by hand: the pipelines the driver saves are now kept for the driver
+  that made them, and another driver's file is deleted by itself. The first start after this update makes them again
+  once.
+- **Game files screen after an update:** the line about a code library of another version now says why (each version
+  brings its own game code) and points to **Build on this phone**.
+- **Logs:** MHXX's own name in the system log (it said MH3U), and fewer repeated lines (the local network's "Not
+  connected yet" a few times, the missing addresses on one line), and a minute with no picture while the game is busy says where the game was.
+
 ## 1.0.2.6
 
 The first version of MHXX + Generations for Android and PC: Monster Hunter XX and Monster Hunter Generations, recompiled
@@ -94,6 +181,95 @@ phone about an hour with 8 GB of memory, over two hours with 4 GB; on a PC 15 to
 ---
 
 ## Español
+
+## 1.0.2.7
+
+La 1.0.2.7 arregla lo que reportaron en #mh-bug-reports después de la 1.0.2.6. **No hace falta volver a crear el código
+del juego:** la librería de código es la misma de la 1.0.2.6. En el teléfono, instálala encima de la app que tienes: tu
+partida, tus ajustes, tus perfiles de controles y tu librería quedan como están. En PC, descomprime
+`MHXX-PC-1.0.2.7.zip` encima de tu carpeta del MHXX: el código del juego que creaste para la 1.0.2.6 sigue sirviendo,
+para cada una de las cuatro versiones, y tus partidas quedan en `%APPDATA%\MHXX`.
+
+
+### Arreglado
+
+- **En línea, un cierre al cambiar de zona con Sincronizar monstruos chicos activado:** la sincronización dejaba sus
+  marcas en los monstruos chicos de la zona de la que salías, y el juego podía cerrarse al descargarlos. Ahora solo se
+  sincronizan los monstruos chicos de tu propia zona, solo mientras hay otro cazador ahí, y cada uno recupera su estado
+  apenas sales. Sincronizar monstruos chicos sigue activado como viene.
+- **Jaggi y Maccao que no atacaban, aun jugando solo:** la sincronización escribía en los monstruos chicos sin nadie más
+  en la misión, y algunos (en la Jurassic Frontier, por ejemplo) perdían el estado que los deja atacar. Sin otro cazador
+  ya no escribe nada.
+- **Pantalla única con la táctil oculta se sentía trabada:** en una misión, la app a veces tomaba una imagen de la
+  pantalla de arriba por una de la táctil oculta y la dejaba afuera, así que más o menos 1 cuadro de cada 4 repetía el
+  anterior. Ahora esas imágenes se dibujan: a 30 FPS los tirones largos (de más de 50 ms) son de 2 a 4 veces menos, tan
+  parejo como con la táctil a la vista.
+- **El contador de FPS dice las imágenes que ves:** cuando llegan a la pantalla menos de las que hace el juego, muestra
+  las dos cosas, por ejemplo "30 FPS (21 mostrados)".
+- **Adreno 618 y Adreno 610 con el driver del sistema (Vulkan 1.1):** el 618 dibujaba barras y bloques de colores sobre
+  la imagen 3D con una resolución 3D baja (un reporte del MH4U), y los 610 se cerraban por GPU perdida, casi siempre a 1x o 2x. Ahora
+  los dos tienen el piso de 3x de la Corrección de Adreno, como el 619. En el 610 cuesta algo de velocidad: si tu
+  teléfono no muestra barras y no se cierra, puedes apagarla (engranaje, **Gráficos y audio**, **Avanzado**,
+  **Corrección de Adreno**: No). Un driver propio (Turnip) no cambia.
+- **PowerVR GM9446, pantalla negra con sonido:** sus búferes de imagen compartidos llegaban vacíos, así que ahora las
+  pantallas llegan a la pantalla del teléfono como píxeles leídos. A confirmar por quienes tienen esa GPU.
+- **Huawei Maleoon 910, un cierre mientras se arman los gráficos:** su compilador cerraba el juego al armar varios
+  gráficos a la vez; ahora se arman de a uno, como en PowerVR.
+- **Un menú que titilaba o mostraba una imagen vieja:** un menú que cambia pocos bytes de lo que dibuja (las
+  estadísticas del arma, por ejemplo) podía pasar sin que se notara el cambio. Ahora las piezas chicas se comparan
+  enteras.
+- **Hubs con datos móviles:** el nombre del servidor de hubs se busca con tiempo límite (si no responde, se usa la última
+  dirección que anduvo), se prueban todas las direcciones, un intento fallido se repite a los 5, 10 y 20 segundos y
+  después cada 30, y el registro dice por qué falló.
+- **Jugar con jugadores de MHGU, un jugador que queda en silencio:** el enlace se da por ido a los 30 segundos (antes, un
+  minuto), y el nombre del servidor se busca en 4 segundos como mucho.
+- **Crear en este teléfono y el calor:** un teléfono caliente ahora crea más despacio (menos trabajos a la vez) en vez de
+  pausar para siempre. Solo pausa con la batería a 47 °C, hasta 5 minutos, y **Seguir igual** sigue en el acto. Si
+  Android detiene la app durante la creación, vuelve a empezar sola (hasta 3 veces), y al abrir la app de nuevo.
+- **Lo que escribes no va al registro:** mientras escribes, el registro ya no anota las teclas, y nunca letras, números ni
+  signos.
+- **Las barras del sistema se vuelven a ocultar después de una notificación,** en los teléfonos donde quedaban a la vista:
+  cuando el juego recupera el foco, o en 3 segundos como mucho (no en ventana ni en pantalla dividida).
+- **Mandos:** uno que se llama "Consumer Control" pero tiene sticks y ABXY cuenta como mando, y un mando en modo teclado
+  se avisa.
+- **Quitar un mando mientras juegas ya no cierra el juego.**
+- **Táctil, deslizar de R a X:** la espera después de R ahora alcanza (700 ms) para el kinsecto de la Glaive insecto, y
+  solo con la Glaive insecto: con cualquier otra arma, deslizar desde R aprieta el botón siguiente en el acto.
+- **Táctil, las flechas de la barra de objetos** traen cada una el objeto de su lado (estaban al revés).
+- **Táctil, R mientras corres:** un control que aprieta R mientras la carrera del stick lo mantiene llega al juego como
+  una pulsación nueva.
+- **Pantalla única, una táctil que parpadeaba:** un menú del juego que aparece y desaparece rápido ya no hace parpadear
+  la táctil.
+- **Pantalla ancha:** los globos e íconos sobre la gente del pueblo, los nombres de los Felyne, el mapa de la pantalla de
+  carga y las barras de montura y de agarre quedan donde los pone el juego (a 20:9 los globos y los nombres quedaban
+  corridos a la derecha, y el mapa de la pantalla de carga se movía con el del HUD).
+- **Táctil:** el botón de un Arte de caza con tu propia imagen mantiene el anillo del Arte, y en la disposición táctil las
+  placas del grupo van donde las mueves, también a la esquina.
+- **XX sin actualización, de otra edición:** una copia cuyo código es de otra edición distinta de la 1.0 que conoce la app
+  se avisa al elegir la carpeta y antes de crear, con qué hacer (agregar la actualización 1.4), en vez de un juego que no
+  arranca.
+- **Mover el HUD:** las barras de vida de los monstruos se arrastran desde donde se dibujan.
+- **Archivos del juego:** una copia cifrada o cortada se avisa antes de crear, con qué hacer, y una librería hecha para
+  otro juego, versión o actualización lo dice.
+- **PC:** en Proton o Wine (Steam Deck, Linux) el creador del código del juego corre desde una carpeta propia y dice
+  claro cuando no puede correr; donde el sistema no tiene la espera del refresco vertical, el ritmo sigue la frecuencia
+  del monitor; y una ventana que queda negra un minuto pasa a mostrar la imagen de otra forma.
+- **Recolectar todo de un toque:** con el bolso lleno de uno de los objetos del punto se cortaba en la primera tirada;
+  ahora sigue con los demás.
+- **Generación de cuadros, una mancha al lado del cazador en movimiento:** donde el cazador o un monstruo se mueve para
+  un lado y el suelo para otro, cada píxel de la imagen hecha ahora toma el movimiento que le corresponde, así el suelo
+  ya no se arrastra con ellos. Con las mismas imágenes, alrededor de una quinta parte menos de zonas mal hechas.
+- **Adreno 650 y otras con un driver del sistema con Vulkan 1.1, rectángulos en el resplandor (bloom):** ahora cada
+  pasada cubre su imagen entera. A confirmar por quienes tienen esa GPU.
+- **La mira de las ballestas en pantalla ancha:** la mira (con R) salía corrida a la derecha del medio, cerca de un
+  octavo de la pantalla en un teléfono 20:9; ahora está en el medio, donde van los disparos.
+- **De vuelta al driver de GPU del sistema después de uno propio** salía la pantalla de error hasta borrar a mano
+  `user/cache/pipelines/driver-*.bin`: ahora las pipelines que guarda el driver quedan para el driver que las hizo, y el
+  archivo de otro driver se borra solo. El primer arranque después de actualizar las vuelve a hacer una vez.
+- **Pantalla de archivos del juego después de actualizar:** el aviso de una librería de código de otra versión ahora
+  dice por qué (cada versión trae su propio código del juego) y te lleva a **Crear en este teléfono**.
+- **Registros:** el nombre propio del MHXX en el registro del sistema (decía MH3U), y menos líneas repetidas (el "Not
+  connected yet" de la red local unas pocas veces, las direcciones que faltan en una sola línea), y un minuto sin imagen con el juego ocupado dice dónde estaba el juego.
 
 ## 1.0.2.6
 

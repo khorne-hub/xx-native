@@ -48,7 +48,7 @@ import java.util.Collections;
  * the app's own (SHORTCUT_ID): doing it again with another picture updates the one placed.
  */
 public class ShortcutActivity extends Activity {
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
     private static final String SHORTCUT_ID = "own-image";
     private static final int PICK = 1;
     private static final int ICON = 432, SHOWN = 304;  // (108 dp at 4x; the middle 72 dp and a little more)

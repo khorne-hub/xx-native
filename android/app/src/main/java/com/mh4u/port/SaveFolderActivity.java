@@ -425,7 +425,7 @@ public class SaveFolderActivity extends Activity {
                     try {
                         SaveFolder.copySave(SaveFolder.local(a), p.folder);
                     } catch (IOException e) {
-                        android.util.Log.e("MH3U", "save folder: " + e.getMessage());
+                        android.util.Log.e("MHXX", "save folder: " + e.getMessage());
                     }
                     again.run();
                 }));
@@ -472,7 +472,7 @@ public class SaveFolderActivity extends Activity {
         try {
             SaveFolder.settleConflict(a, folder, other);
         } catch (IOException e) {
-            android.util.Log.e("MH3U", "save folder: " + e.getMessage());
+            android.util.Log.e("MHXX", "save folder: " + e.getMessage());
         }
         again.run();
     }

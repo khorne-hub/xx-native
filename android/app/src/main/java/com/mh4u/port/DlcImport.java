@@ -28,7 +28,7 @@ import java.util.Locale;
  * NoCrypto flag and a RomFS.
  */
 final class DlcImport {
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
     static final long TID_HIGH_DLC = 0x0004008CL;
     private static final String ZEROS = SaveFolder.ZEROS;
 

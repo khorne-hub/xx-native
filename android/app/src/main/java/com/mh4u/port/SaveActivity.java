@@ -82,12 +82,12 @@ public class SaveActivity extends Activity {
 
     /** A line of the last import's record (save_import.txt, for Share log) and of the system log. */
     static void record(Context c, boolean fresh, String line) {
-        android.util.Log.i("MH3U", "save import: " + line);
+        android.util.Log.i("MHXX", "save import: " + line);
         String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date());
         try (FileOutputStream out = new FileOutputStream(recordFile(c), !fresh)) {
             out.write((stamp + " " + line + "\n").getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            android.util.Log.e("MH3U", "save import record: " + e);
+            android.util.Log.e("MHXX", "save import record: " + e);
         }
     }
 
@@ -699,7 +699,7 @@ public class SaveActivity extends Activity {
             try {
                 folder = doExport(tree);
             } catch (IOException | RuntimeException e) {
-                android.util.Log.e("MH3U", "save export: " + e);
+                android.util.Log.e("MHXX", "save export: " + e);
                 error = e.getMessage();
             }
             final String done = folder, why = error;
@@ -736,7 +736,7 @@ public class SaveActivity extends Activity {
         }
         if (out == null) throw new IOException(es ? "todavía no hay una partida" : "there is no save yet");
         exported = users.toString();
-        android.util.Log.i("MH3U", "save export: " + name + " (" + exported + ")");
+        android.util.Log.i("MHXX", "save export: " + name + " (" + exported + ")");
         return name;
     }
 
@@ -794,7 +794,7 @@ public class SaveActivity extends Activity {
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         } catch (IOException e) {
-            android.util.Log.e("MH3U", "copy " + from + ": " + e);
+            android.util.Log.e("MHXX", "copy " + from + ": " + e);
         }
     }
 
@@ -809,7 +809,7 @@ public class SaveActivity extends Activity {
         try (FileOutputStream out = new FileOutputStream(f)) {
             out.write(bytes);
         } catch (IOException e) {
-            android.util.Log.e("MH3U", "write " + f + ": " + e);
+            android.util.Log.e("MHXX", "write " + f + ": " + e);
         }
     }
 }

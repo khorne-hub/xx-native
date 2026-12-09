@@ -54,7 +54,7 @@ void OnGuestFault() {
     char line[160];
     snprintf(line, sizeof line, "*** MHXX: the game stopped at %s into the session: a bad guest memory access (above). The error screen opens.\n", when);
     Put(line);
-    __android_log_write(ANDROID_LOG_ERROR, "MH3U", "the game stopped: a bad guest memory access");
+    __android_log_write(ANDROID_LOG_ERROR, "MHXX", "the game stopped: a bad guest memory access");
     NotifyAndWait(4);
 }
 
@@ -139,7 +139,7 @@ void OnSignal(int sig, siginfo_t* info, void* context) {
         Backtrace bt;
         _Unwind_Backtrace(Step, &bt);
         for (int i = 0; i < bt.n; ++i) PutAddress("#", bt.pc[i]);
-        __android_log_print(ANDROID_LOG_ERROR, "MH3U", "the game stopped: %s", SignalName(sig));
+        __android_log_print(ANDROID_LOG_ERROR, "MHXX", "the game stopped: %s", SignalName(sig));
         NotifyAndWait(4);
         _exit(128 + sig);
     }
@@ -209,7 +209,7 @@ void crash_screen_device_lost(const char* where) {
     snprintf(line, sizeof line, "\n*** MHXX: the game stopped at %s into the session: the GPU stopped answering (Vulkan device "
                                 "lost: %s). The error screen opens.\n", when, where);
     Put(line);
-    __android_log_print(ANDROID_LOG_ERROR, "MH3U", "the game stopped: the GPU's device is lost (%s)", where);
+    __android_log_print(ANDROID_LOG_ERROR, "MHXX", "the game stopped: the GPU's device is lost (%s)", where);
     NotifyAndWait(4);
     _exit(1);
 }

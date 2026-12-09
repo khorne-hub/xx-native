@@ -173,7 +173,7 @@ void present_pacing_before_present(bool new_frame, float fps_cap) {
                     g_last_late = 0;
                     g_margin = std::min(g_margin + 2000000, 3 * s.period);
                     mh4n::pacing::Mark(mh4n::pacing::kAppMargin, static_cast<std::uint32_t>(g_margin / 1000));
-                    __android_log_print(ANDROID_LOG_INFO, "MH3U", "present: a buffer %.1f ms late, the margin is now %.1f ms",
+                    __android_log_print(ANDROID_LOG_INFO, "MHXX", "present: a buffer %.1f ms late, the margin is now %.1f ms",
                                         static_cast<double>(shown - s.slot) / 1e6, static_cast<double>(g_margin) / 1e6);
                 }
             }
@@ -209,7 +209,7 @@ void present_pacing_before_present(bool new_frame, float fps_cap) {
                    : deadline > 0  ? std::clamp<int64_t>(deadline + 4000000, period / 2, 3 * period)
                                    : 2 * period;
         mh4n::pacing::Mark(mh4n::pacing::kAppMargin, static_cast<std::uint32_t>(g_margin / 1000));
-        __android_log_print(ANDROID_LOG_INFO, "MH3U", "present: period %.2f ms, presentation deadline %.1f ms, margin %.1f ms",
+        __android_log_print(ANDROID_LOG_INFO, "MHXX", "present: period %.2f ms, presentation deadline %.1f ms, margin %.1f ms",
                             static_cast<double>(period) / 1e6, static_cast<double>(deadline) / 1e6,
                             static_cast<double>(g_margin) / 1e6);
     }

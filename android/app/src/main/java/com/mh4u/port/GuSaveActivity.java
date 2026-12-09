@@ -319,7 +319,7 @@ public class GuSaveActivity extends Activity {
                 }
                 if (sizeOf(to) >= 0 && sizeOf(to) != r.data.length) throw new IOException(name + (es ? " no quedó entero" : " wasn't written whole"));
             }
-            android.util.Log.i("MH3U", "save for the GU port: " + folder + ", hunters " + names(r));
+            android.util.Log.i("MHXX", "save for the GU port: " + folder + ", hunters " + names(r));
         } catch (IOException | RuntimeException e) {
             why = e.getMessage();
         }

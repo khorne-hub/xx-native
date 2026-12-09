@@ -51,7 +51,7 @@ void lan_log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void lan_log(const char* fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
-    __android_log_vprint(ANDROID_LOG_INFO, "MH3U", fmt, ap);
+    __android_log_vprint(ANDROID_LOG_INFO, "MHXX", fmt, ap);
     va_end(ap);
 }
 

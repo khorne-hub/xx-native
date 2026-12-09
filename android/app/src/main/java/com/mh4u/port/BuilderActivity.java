@@ -44,6 +44,8 @@ public class BuilderActivity extends Activity {
 
     private boolean es, fromGame, fromError;
     private File folder, game, update;
+    /** Why the game or its update can't be built from (Dump.unusable: encrypted or cut short), null when they can. */
+    private String unusable;
     private Game.Version version;  // (what the folder runs, so what is built: XX 1.4 with its update, XX 1.0, Generations)
     /** Which code mods go in: phone_build.py's option (--game-mods, --user-mods) and its folder, or none. */
     private static final class ModChoice {
@@ -55,7 +57,7 @@ public class BuilderActivity extends Activity {
     private LinearLayout stagesBox;
     private TextView summary, status, detail, modRow, rightTitle;
     private ProgressBar bar;
-    private Button go, close, free, again;
+    private Button go, close, free, again, anyway;
     private final Runnable refresh = this::show;
     /** While a build runs, the screen is shown again every second: its time goes on even when the build says nothing
      *  for a while (before, the whole screen stood still until the next line, which looked like a build stuck at 10 %). */
@@ -91,6 +93,28 @@ public class BuilderActivity extends Activity {
         BuilderService.listen(refresh);
         show();
         ticker.postDelayed(tick, 1000);
+        resumeCut();
+    }
+
+    /** A build is going on by itself once per process (resumeCut), not again if it stops. */
+    private static boolean resumedOnce;
+
+    /**
+     * A build the app was closed in (state.txt still says running: Android ended the app, or the phone turned off) goes
+     * on by itself when this screen opens again for the same folder and code mods, from what it had done
+     * (BuilderService); once per process, so a run that stops again waits for Go on.
+     */
+    private void resumeCut() {
+        if (resumedOnce || BuilderService.busy() || folder == null || game == null || (update == null && Game.NEEDS_UPDATE)) return;
+        String state = BuilderService.interrupted(this);
+        if (state == null) return;
+        String[] w = state.split(String.valueOf((char) 10));
+        ModChoice m = mods.get(mod);
+        if (w.length < 5 || !w[4].trim().equals(folder.getAbsolutePath()) || !w[3].trim().equals(m.path == null ? "" : m.path))
+            return;
+        resumedOnce = true;
+        android.util.Log.i(BuilderService.TAG, "builder: the last run was cut with the app closed: it goes on by itself");
+        press();
     }
 
     @Override
@@ -104,6 +128,7 @@ public class BuilderActivity extends Activity {
     private void look() {
         game = update = null;
         version = null;
+        unusable = null;
         mods.clear();
         if (folder == null) return;
         // (the folder's version, as the game folder screen sees it: XX's update is built only for XX 1.4; a game without
@@ -112,6 +137,10 @@ public class BuilderActivity extends Activity {
         game = found.game;
         update = found.runUpdate();
         version = found.version;
+        // (an encrypted or cut-short game or update: said at once, not after a build of hours, fix1208)
+        Dump dump = new Dump(es);
+        if (game != null) unusable = dump.unusable(game);
+        if (unusable == null && update != null && update != game) unusable = dump.unusable(update);
         // the code mods the game will run with: the game folder's mods/ (what the app copies to its user folder at the
         // next start; a first build, before anything is copied), or the mods on in the app's user folder (load/mods:
         // those of the folder and those added in Settings, in their order), or none
@@ -274,6 +303,11 @@ public class BuilderActivity extends Activity {
         close = Look.button(this, "", false);
         close.setOnClickListener(v -> leave());
         row.addView(close, new LinearLayout.LayoutParams(size));
+        // (paused for the battery's heat or charge: the player may go on, one compiler, BuilderService.ACTION_ANYWAY)
+        anyway = Look.button(this, es ? "Seguir igual" : "Go on anyway", false);
+        anyway.setOnClickListener(v -> startService(new Intent(this, BuilderService.class).setAction(BuilderService.ACTION_ANYWAY)));
+        row.addView(anyway, new LinearLayout.LayoutParams(size));
+        anyway.setVisibility(View.GONE);
         row.setPadding(0, 0, 0, Look.dp(this, 10));
         whole.addView(row);
         whole.setOnApplyWindowInsetsListener((v, insets) -> {
@@ -347,6 +381,7 @@ public class BuilderActivity extends Activity {
         line(s, es ? "Versión: " : "Version: ", version != null ? version.title() : "-", version != null);
         line(s, es ? "Crea: " : "Makes: ", (version != null ? version.library() : "libmhxx_<version>.so")
                 + es(" (+ .id), en la carpeta", " (+ .id), in the folder"), true);
+        if (unusable != null) line(s, es ? "No sirve: " : "Can't be used: ", unusable, false);
         summary.setText(s);
         modRow.setText(mods.size() < 2 ? (es ? "Mods de código: ninguno en la carpeta (van en mods/)"
                                              : "Code mods: none in the folder (they go in mods/)")
@@ -412,10 +447,10 @@ public class BuilderActivity extends Activity {
                           + "gama baja (4 GB). Sigue con la pantalla apagada y, si se corta, sigue desde donde quedó.\n"
                         : "• Time: about 1 hour on a mid-range phone (8 GB) and about 2 hours 10 minutes on a low-end one (4 GB). It "
                           + "goes on with the screen off and, if it is cut, it goes on from where it stopped.\n");
-            t.append(es ? "• El teléfono se calienta: déjalo cargando, sin funda si puedes. Caliente, va más despacio; muy caliente, "
-                          + "se pausa solo hasta que se enfría."
-                        : "• The phone gets warm: keep it charging, out of its case if you can. Warm, it goes slower; too hot, it "
-                          + "pauses by itself until it cools down.");
+            t.append(es ? "• El teléfono se calienta: déjalo cargando, sin funda si puedes. Caliente, va más despacio; con la "
+                          + "batería muy caliente se pausa unos minutos y sigue sola."
+                        : "• The phone gets warm: keep it charging, out of its case if you can. Warm, it goes slower; with the "
+                          + "battery too hot it pauses for a few minutes and goes on by itself.");
             detail.setTextColor(Look.TEXT);
             detail.setText(t);
         }
@@ -447,6 +482,7 @@ public class BuilderActivity extends Activity {
         }
         if (clearing) go.setEnabled(false);
         close.setText(active ? (es ? "Ocultar" : "Hide") : (es ? "Volver" : "Back"));
+        anyway.setVisibility(active && j.status.startsWith("paused") && !j.anyway ? View.VISIBLE : View.GONE);
         boolean busy = BuilderService.busy();
         long used = busy ? 0 : BuilderTools.used(this);
         free.setText((es ? "Borrar las herramientas (" : "Delete the tools (") + mb(used) + ")");
@@ -509,6 +545,10 @@ public class BuilderActivity extends Activity {
             }
             setResult(RESULT_OK);
             finish();
+            return;
+        }
+        if (unusable != null) {
+            Look.notice(this, new Dump(es).unusableTitle(unusable), unusable, new Look.Choice(es ? "Entendido" : "OK", true, null));
             return;
         }
         long need = needed(), free = free();

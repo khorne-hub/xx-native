@@ -70,7 +70,6 @@ constexpr MhxxHudUnit MHXX_HUD_UNITS[] = {
     {"hud\\hud4_t_sword", MHXX_HUD_SHARPNESS, {}},
     {"hud\\hud5_l_sword", MHXX_HUD_SHARPNESS, {}},
     {"hud\\hud9_g_lance", MHXX_HUD_SHARPNESS, {}},
-    {"hud\\hud10_other_g", MHXX_HUD_SHARPNESS, {}},
     {"hud\\hud11_s_axe", MHXX_HUD_SHARPNESS, {}},
     {"hud\\hud12_i_club", MHXX_HUD_SHARPNESS, {}},
     {"hud\\hud13_flute", MHXX_HUD_SHARPNESS, {}},
@@ -82,11 +81,16 @@ constexpr MhxxHudUnit MHXX_HUD_UNITS[] = {
     // panels have no Map
     {"map\\", MHXX_HUD_MAP, {}},
     // left as they are: the names over the hunters and the Palicoes (placed over their heads in the world), a
-    // bowgun's scope (the whole screen)
+    // bowgun's crosshair (at the whole picture's middle): both drawn in the wide picture (mhxx_wide.inc MHXX_OVER_WORLD)
     {"hud\\hud15_name", MHXX_HUD_LEAVE, {}},
     {"hud\\hud6_scope", MHXX_HUD_LEAVE, {}},
     // the game's other HUD (hud_size alone): the pop-ups in the middle
     {"hud\\hud3_popup", MHXX_HUD_OTHER, {200, 120}},
+    // (fix1208) the quest's "other gauges" (cUIOQuestOtherGauge's: the mount's, a monster's bind's, the fishing's, the fire
+    // dragon's), where the game puts them: no weapon's gauge (every weapon with one has its own file above), and taken for
+    // one they went to the edge with the sharpness at its size, the mount's and the bind's bars away from the hunter (3
+    // players' reports, a 16:9 shot with the bar 40 to 70 pixels left of its place and smaller)
+    {"hud\\hud10_other_g", MHXX_HUD_OTHER, {200, 120}},
 };
 
 /// A unit's index in MHXX_HUD_UNITS, or -1 (not a quest HUD unit). `path`: its GUI file's path.
@@ -233,8 +237,10 @@ void MhxxHudRect(int part, u32 rows, const float (&whole)[4], float (&out)[4], f
         // (the touch arrangement: the party's plates right of the app's column at the left edge - the settings, START and
         // the touch screen's buttons, 0.111 of the screen's height wide -, which lay over the names at 4:3 and wherever
         // the HUD goes to the picture's edges; the picture is the screen's height)
+        // (fix1208: that is the plates' own place there, and the player's offset moves them from it, as the item bar's and
+        // the map's: measured with the offset, the push undid it and the hunter's name never reached the corner)
         const float column = 0.12f * static_cast<float>(LCD_COLUMNS);
-        const float left = out[0] + dx + d.box[0] * w / 400.0f;
+        const float left = out[0] + d.box[0] * w / 400.0f;
         if (left < column) dx += column - left;
     }
     const float k = options.hud_size * options.hud_k[part];
@@ -373,6 +379,9 @@ int MhxxHudPasses(RCtx* ctx, u32 unit, const std::string& path, const s32 (&v)[4
         }
         MhxxHudToViewport(v, rows, place, out[0].physical);
         return 1;
+    }
+    if (part == MHXX_HUD_MAP && MhxxLoadingUp()) {
+        return 1;  // (fix1208: the map on the loading picture's parchment, where the game draws it: not the HUD's)
     }
     if (part == MHXX_HUD_MAP) {  // (the map's square where the game has it now: its group's place)
         const u32 root = rd32(ctx, unit + MHXX_GUI_INSTANCE);

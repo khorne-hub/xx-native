@@ -785,9 +785,15 @@ void StartedStep(Runtime& runtime) {
                      "addresses: taken from the port's copy of the {} map (config/shifts):{}", from_map.size(),
                      library->GameVersion(), list);
         }
-        for (const u32 address : missing) {
-            MH4N_LOG(Warning, kLog, "the code library has no address for the port's 0x{:08X} (config/port_addresses.txt): "
-                     "USA v1.3.0's is used", address);
+        // (fix1208) one line, not one per address: a library of another game (XX, Generations; MH3U's) has none of
+        // MH4U's, 75 lines a session, and the port's code reads none of them there (GameAddr::Known)
+        if (!missing.empty()) {
+            std::string list;
+            for (size_t i = 0; i < missing.size() && i < 8; ++i) list += fmt::format(" 0x{:08X}", missing[i]);
+            if (missing.size() > 8) list += fmt::format(" (+{} more)", missing.size() - 8);
+            MH4N_LOG(Warning, kLog, "the code library has no address for {} of the port's addresses "
+                     "(config/port_addresses.txt; each keeps its MH4U USA v1.3.0 value, GameAddr::Known false):{}",
+                     missing.size(), list);
         }
         InstallHooks(library->Info());
         // MH3U's library (port/src/mh3u.h): the port's code reads the game's memory once a frame, with no hook point

@@ -96,7 +96,7 @@ void Run() {
         s.post_long = reinterpret_cast<PostLong>(dlsym(lib, "AChoreographer_postFrameCallback"));
     }
     if (s.choreographer == nullptr || (s.post64 == nullptr && s.post_long == nullptr)) {
-        __android_log_print(ANDROID_LOG_WARN, "MH3U", "display vsync: no Choreographer");
+        __android_log_print(ANDROID_LOG_WARN, "MHXX", "display vsync: no Choreographer");
         return;
     }
     s.every = mh4n::pacing::Trace::Get().On();
@@ -151,6 +151,6 @@ void display_frame_rate_refresh() {
     int32_t r = -1;
     if (with_strategy != nullptr) r = with_strategy(surface, fps, 1, 1);
     else if (plain != nullptr) r = plain(surface, fps, 1);
-    __android_log_print(ANDROID_LOG_INFO, "MH3U", "surface frame rate %.0f: %d", fps, r);
+    __android_log_print(ANDROID_LOG_INFO, "MHXX", "surface frame rate %.0f: %d", fps, r);
     std::fprintf(stderr, "[perf] the surface asks for %.0f frames a second (%s)\n", fps, r == 0 ? "taken" : "refused");
 }

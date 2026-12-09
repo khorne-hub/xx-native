@@ -225,7 +225,7 @@ public class GameFolderActivity extends Activity {
                 return "";
             }
         } catch (Exception e) {
-            android.util.Log.w("MH3U", "code library id: " + e);
+            android.util.Log.w("MHXX", "code library id: " + e);
         }
         return "";
     }
@@ -248,7 +248,7 @@ public class GameFolderActivity extends Activity {
         String lib = library.getName(), id = idName(library), named = v.library(), namedId = v.idFile();
         String beside = idBeside(library), inside = idInside(library);
         if (!inside.isEmpty() && !beside.isEmpty() && !inside.equals(beside)) {
-            android.util.Log.w("MH3U", "code library " + library + ": id '" + inside + "' inside, '" + beside + "' in its .id file");
+            android.util.Log.w("MHXX", "code library " + library + ": id '" + inside + "' inside, '" + beside + "' in its .id file");
             return es ? "La " + lib + " y el " + id + " que tiene al lado son de armados distintos (copiados de dos lugares). "
                         + "Copia juntos los dos archivos de un mismo armado, hechos con la herramienta de esta versión, y no "
                         + "uses una librería que hizo otra persona."
@@ -258,7 +258,7 @@ public class GameFolderActivity extends Activity {
         }
         String have = inside.isEmpty() ? beside : inside;
         if (want.equals(have)) return null;
-        android.util.Log.w("MH3U", "code library " + library + ": id '" + have + "', " + v.key + " wants '" + want + "'");
+        android.util.Log.w("MHXX", "code library " + library + ": id '" + have + "', " + v.key + " wants '" + want + "'");
         Game.Version other = null;  // (a library of another of the three versions: its id is that one's)
         for (String[] kv : wantedIds(this)) if (!have.isEmpty() && kv[1].equals(have)) other = Game.byKey(kv[0]);
         if (other != null && other != v)
@@ -275,10 +275,14 @@ public class GameFolderActivity extends Activity {
                       : "This " + lib + " has no " + id + " beside it: it was made with an older version of the tool. Make it "
                         + "again for " + v.title() + " with this version's tool and copy both files (" + named + " and " + namedId
                         + ") to the folder.")
-                : (es ? "Esta " + lib + " es de otra versión de la app. Créala de nuevo para " + v.title() + " con la herramienta "
-                        + "de esta versión y copia las dos (" + named + " y " + namedId + ") a la carpeta."
-                      : "This " + lib + " is from another version of the app. Make it again for " + v.title() + " with this "
-                        + "version's tool and copy both files (" + named + " and " + namedId + ") to the folder.");
+                : (es ? "Esta " + lib + " es de otra versión de la app: pasa al actualizar, porque cada versión trae su propio "
+                        + "código del juego. Toca Crear en este teléfono para hacerla de nuevo para " + v.title() + " (tu partida "
+                        + "no se toca), o créala en una PC con la herramienta de esta versión y copia las dos (" + named + " y "
+                        + namedId + ") a la carpeta."
+                      : "This " + lib + " is from another version of the app: it happens after an update, as each version "
+                        + "brings its own game code. Tap Build on this phone to make it again for " + v.title() + " (your save "
+                        + "isn't touched), or make it on a PC with this version's tool and copy both files (" + named + " and "
+                        + namedId + ") to the folder.");
     }
 
     /** The .id file's name beside a library. */
@@ -376,7 +380,7 @@ public class GameFolderActivity extends Activity {
         try {
             getPackageManager().setApplicationCategoryHint(getPackageName(), ApplicationInfo.CATEGORY_GAME);
         } catch (RuntimeException e) {
-            android.util.Log.i("MH3U", "category hint: " + e.getMessage());
+            android.util.Log.i("MHXX", "category hint: " + e.getMessage());
         }
     }
 
@@ -679,16 +683,23 @@ public class GameFolderActivity extends Activity {
         status.setTextColor(Look.GOLD);
         status.setText(es ? "Comprobando los archivos..." : "Checking the files...");
         new Thread(() -> {
-            String wrong = null;
+            String wrong = null, unusable = null;
             Found c = contents(picked);
             Game.Version v = c.version;
             String need = c.libraryName(), what = v != null ? " (" + v.title() + ")" : "";
-            if (c.game == null && c.update == null)
+            // (fix1208) a game without an update whose code is another edition's (a later print with an update inside):
+            // said before a library is made for it, which would close as the game starts; nothing to build then
+            String edition = c.game != null ? dump.editionProblem(c.game, v) : null;
+            if (edition != null)
+                wrong = edition;
+            else if (c.game == null && c.update == null)
                 wrong = es ? "En " + picked.getName() + " no está el juego (" + Game.XX.name + " de Japón o " + Game.GEN.name + " de América). Elige la carpeta que lo tiene."
                            : "The game (" + Game.XX.name + " from Japan or " + Game.GEN.name + " from the USA) is not in " + picked.getName() + ". Choose the folder that holds it.";
             else if (c.game == null)
                 wrong = es ? "Falta el juego (.3ds o .cci, descifrado), al lado de la actualización."
                            : "The game (.3ds or .cci, decrypted) is missing, beside the update.";
+            else if ((unusable = dump.unusable(c.game)) != null || (c.runUpdate() != null && (unusable = dump.unusable(c.runUpdate())) != null))
+                wrong = unusable;  // (encrypted or cut short: said before a build of hours, fix1208)
             else if (c.library == null)
                 wrong = es ? "Falta " + need + what + " en esa carpeta: el código de esta versión. Créalo en este teléfono (Crear en este teléfono) o en una PC con la herramienta de la guía."
                            : need + what + " is missing from that folder: this version's code. Make it on this phone (Build on this phone) or on a PC with the guide's tool.";
@@ -698,7 +709,7 @@ public class GameFolderActivity extends Activity {
             else
                 wrong = libraryVersionProblem(c.library, v);
             // (the game is there, the library isn't usable: it can be made here, for the folder's version)
-            final File buildable = wrong != null && c.game != null && v != null ? picked : null;
+            final File buildable = wrong != null && edition == null && unusable == null && c.game != null && v != null ? picked : null;
             if (wrong == null) {
                 try {
                     Game.Version ran = dump.prepare(c.game, c.runUpdate(), gameDir());
@@ -804,7 +815,7 @@ public class GameFolderActivity extends Activity {
             String name = e.getKey(), sig = signature(e.getValue());
             File dest = new File(to, name);
             if (!before.containsKey(name) && dest.exists()) {  // (a mod of that name added in the settings: it stays)
-                android.util.Log.w("MH3U", "mods: " + name + " is in the game folder and in the app: the app's is kept");
+                android.util.Log.w("MHXX", "mods: " + name + " is in the game folder and in the app: the app's is kept");
                 continue;
             }
             if (!before.containsKey(name) && deeper.contains(name)) {  // (off before it is there: a start cut short keeps it so)
@@ -812,9 +823,9 @@ public class GameFolderActivity extends Activity {
                     to.mkdirs();
                     ImportActivity.keepOff(to, name);
                     addLine(new File(to, FOUND_OFF), name);
-                    android.util.Log.i("MH3U", "mods: " + name + " found in the game folder's mods by the deeper search: added off");
+                    android.util.Log.i("MHXX", "mods: " + name + " found in the game folder's mods by the deeper search: added off");
                 } catch (Exception x) {
-                    android.util.Log.e("MH3U", "mods: " + name + " not kept off (" + x + "): left out");
+                    android.util.Log.e("MHXX", "mods: " + name + " not kept off (" + x + "): left out");
                     continue;
                 }
             }
@@ -823,7 +834,7 @@ public class GameFolderActivity extends Activity {
                 deleteTree(tmp);
                 copyTree(e.getValue(), bare.contains(name) ? new File(tmp, "romfs") : tmp);
                 deleteTree(dest);
-                if (!tmp.renameTo(dest)) android.util.Log.e("MH3U", "mods: " + name + " not copied");
+                if (!tmp.renameTo(dest)) android.util.Log.e("MHXX", "mods: " + name + " not copied");
             }
             list.append(name).append('\t').append(sig).append('\n');
         }
@@ -835,7 +846,7 @@ public class GameFolderActivity extends Activity {
         try (FileOutputStream out = new FileOutputStream(mark)) {
             out.write(list.toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
-            android.util.Log.e("MH3U", "mods: " + e);
+            android.util.Log.e("MHXX", "mods: " + e);
         }
     }
 
@@ -977,7 +988,7 @@ public class GameFolderActivity extends Activity {
         try (FileOutputStream out = new FileOutputStream(new File(home(), "launch.txt"))) {
             out.write(text.getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
-            android.util.Log.e("MH3U", "launch.txt: " + e);
+            android.util.Log.e("MHXX", "launch.txt: " + e);
         }
     }
 
@@ -986,7 +997,7 @@ public class GameFolderActivity extends Activity {
             AppHome.write(savedFile(), dir.getAbsolutePath());
         } catch (Exception e) {
             // (the app's folder can't be written at all: AppHome moves to the private one, and the choice goes there)
-            android.util.Log.e("MH3U", "game_folder.txt: " + e);
+            android.util.Log.e("MHXX", "game_folder.txt: " + e);
             AppHome.ensure(this);
             try {
                 AppHome.write(savedFile(), dir.getAbsolutePath());

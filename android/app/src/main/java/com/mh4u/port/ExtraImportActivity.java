@@ -63,7 +63,7 @@ import java.util.regex.Pattern;
  * system_backup, when it has no downloads either) take the part, each through a copy renamed into place.
  */
 public class ExtraImportActivity extends Activity {
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
     private static final Pattern QUEST = Pattern.compile("quest[0-9]{1,2}");
     private static final long MAX_SIZE = 1 << 20;  // (a quest file is 167,936 bytes in MH3U, 328,704 in MH4U)
     /** MH3U's DLC is its downloaded quests alone: no add-on content title to import (DlcImport stays MH4U's). */

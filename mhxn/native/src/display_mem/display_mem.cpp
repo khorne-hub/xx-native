@@ -585,6 +585,10 @@ std::optional<present::ScreenImage> DisplayMemGpu::BuildSharedScreen(u32 screen)
         got.picture == nullptr) {
         return std::nullopt;
     }
+    if (screen == 0) {  // (fix1208-ritmo: the pacing trace's kPublishTop)
+        pacing::Mark(pacing::kPublishTop, (static_cast<u32>(got.sequence) & 0x7FFFFFFFu) |
+                                              (shadow_.GpuReg(fb + kFbActive) == 0 ? 0u : 0x80000000u));
+    }
     present::ScreenImage result;
     result.shared = std::move(got.picture);
     result.region = got.region;

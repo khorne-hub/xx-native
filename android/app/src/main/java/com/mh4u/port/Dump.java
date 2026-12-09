@@ -19,6 +19,7 @@ final class Dump {
 
     static final class Ncch {
         long base, programId, exefsOffset, exefsSize, romfsOffset, romfsSize, ciaTitleId;
+        long contentSize;  // (the whole NCCH, its header's: a file shorter than base + this was cut short)
         int exheaderSize, ciaVersion;
         boolean noCrypto, cia;
     }
@@ -74,6 +75,7 @@ final class Dump {
         n.romfsOffset = le32(h, 0x1B0) * unit;
         n.romfsSize = le32(h, 0x1B4) * unit;
         n.noCrypto = (h[0x188 + 7] & 0x04) != 0;
+        n.contentSize = le32(h, 0x104) * unit;
         return n;
     }
 
@@ -274,7 +276,7 @@ final class Dump {
         Game.Version byIds = Game.versionOf(gid, uid), byCode = Game.byCode(sha1(code));
         if (byCode != null && byCode == byIds) return byCode;
         if (byCode != null && byIds != null && byCode.game == byIds.game && byCode.update == byIds.update) return byCode;
-        android.util.Log.w("MH3U", "game folder: code sha1 " + sha1(code) + ", exheader sci sha1 "
+        android.util.Log.w("MHXX", "game folder: code sha1 " + sha1(code) + ", exheader sci sha1 "
                 + sha1(java.util.Arrays.copyOf(exheader, 0x40)) + ": no version listed for it, taken as "
                 + (byIds != null ? byIds.key : "none"));
         return byIds;
@@ -284,6 +286,38 @@ final class Dump {
     private static void writeVersion(File folder, Game.Version v) throws IOException {
         if (v != null) write(new File(folder, Game.VERSION_FILE), (v.key + "\n").getBytes(StandardCharsets.UTF_8));
         else new File(folder, Game.VERSION_FILE).delete();
+    }
+
+    /**
+     * (fix1208) Why a game that runs without an update (XX 1.0, Generations 1.0: `v`) can't run as that version, or null:
+     * its code is another edition's, its read-only data elsewhere (Game.Version.roAddress; a translation or a code mod
+     * never moves it). A player's XX "1.0", a later print with an update inside it, was built for two hours with 1.0's
+     * tables and closed 19 ms in ("jump to an invalid address"). Two small reads; null when it can't tell (the other
+     * checks say what is wrong with such a file).
+     */
+    String editionProblem(File base, Game.Version v) {
+        if (v == null || v.update || v.roAddress() == 0 || base == null) return null;
+        try (RandomAccessFile g = new RandomAccessFile(base, "r")) {
+            Ncch game = find(g);
+            if (!game.noCrypto || game.exheaderSize == 0) return null;
+            byte[] sci = read(g, game.base + 0x200, 0x40);
+            long ro = le32(sci, 0x20), text = le32(sci, 0x18);
+            if (ro == v.roAddress()) return null;
+            android.util.Log.w("MHXX", String.format(java.util.Locale.ROOT, "game folder: %s's code is another edition's: "
+                    + "text 0x%X bytes, read-only data at 0x%08X (%s's at 0x%08X)", base.getName(), text, ro, v.key, v.roAddress()));
+            String detail = String.format(java.util.Locale.ROOT, " (0x%X, 0x%08X)", text, ro);
+            boolean xx = v.game == Game.XX;
+            return t("Este " + v.game.name + " no es la " + v.label + " que corre el port: su código es de otra edición (por ejemplo, "
+                     + "una tirada posterior que ya trae una actualización adentro), y con la librería de la " + v.label
+                     + " se cerraría al empezar." + (xx ? " Pon la actualización 1.4 (.cia) al lado del juego: con ella se juega la 1.4."
+                                                         : " El port corre " + v.game.name + " 1.0 de América tal como vino, sin actualizaciones.") + detail,
+                     "This " + v.game.name + " isn't the " + v.label + " the port runs: its code is another edition's (a later print "
+                     + "with an update already inside it, for example), and with " + v.label + "'s library it would close as it "
+                     + "starts." + (xx ? " Put the 1.4 update (.cia) beside the game: with it, the game runs as 1.4."
+                                       : " The port runs " + v.game.name + " 1.0 from the USA as it came, without updates.") + detail);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** The game's name for a "not this game" message: both games' names. */
@@ -304,6 +338,8 @@ final class Dump {
                 throw new Problem(t("El juego no es " + games() + " (XX de Japón o Generations de América).",
                                     "The game is not " + games() + " (XX from Japan or Generations from the USA)."));
             if (game.exheaderSize == 0) throw new Problem(t("El juego no tiene exheader.", "The game has no exheader."));
+            String edition = editionProblem(base, Game.versionOf(gid, 0));  // (fix1208: another edition's code)
+            if (edition != null) throw new Problem(edition);
             byte[] exheader = read(g, game.base + 0x200, 0x800);
             byte[] code = exefsFile(g, game, ".code");
             if (code == null) throw new Problem(t("El juego no tiene código.", "The game has no code."));
@@ -392,6 +428,43 @@ final class Dump {
     }
 
     /** A whole file under the name at every moment: the new one renamed over the old (deleted first only if that fails). */
+    /**
+     * Why a game or update file can't be built or played from, said before anything is made (fix1208): encrypted (the
+     * build stopped at "Read your game files" with a message the screen didn't say) or cut short (a copy that didn't
+     * finish: the build went on for up to three hours and the game then stopped on its error screen, ERR:F 0x001031C8).
+     * The game's own NCCH counts, its header's size against the file's (a trimmed .3ds, whose padding and other
+     * partitions are gone, is whole). Null when it looks whole and decrypted, or isn't a game file at all (the folder's
+     * checks say that).
+     */
+    String unusable(File file) {
+        try (RandomAccessFile f = new RandomAccessFile(file, "r")) {
+            Ncch n = find(f);
+            String name = file.getName();
+            if (!n.noCrypto)
+                return t(name + " está cifrado. El port solo lee una copia descifrada, la tuya; la app no descifra nada.",
+                         name + " is encrypted. The port only reads a decrypted copy of your own; the app decrypts nothing.");
+            long end = n.base + n.contentSize, have = f.length();
+            if (n.contentSize > 0 && end > have)
+                return t(name + " está cortado: tiene " + (have >> 20) + " MB de " + (end >> 20) + " MB. La copia no terminó (o se "
+                         + "cortó al pasarla al teléfono): vuelve a copiarlo entero a la carpeta y elígela de nuevo. Con el "
+                         + "archivo cortado, el código se crearía igual y el juego se cerraría al empezar.",
+                         name + " is cut short: " + (have >> 20) + " MB of " + (end >> 20) + " MB. The copy didn't finish (or was cut "
+                         + "when it was moved to the phone): copy it whole to the folder again and choose the folder again. With "
+                         + "the file cut short, the code would be built anyway and the game would close as it starts.");
+        } catch (Problem p) {
+            return p.getMessage().contains(t("cortada", "cut short")) ? file.getName() + ": " + p.getMessage() : null;  // (cut in its headers)
+        } catch (IOException e) {
+            return null;
+        }
+        return null;
+    }
+
+    /** The cut-short and encrypted checks, worded for a notice's title. */
+    String unusableTitle(String why) {
+        return why.contains(t("cifrado", "encrypted")) ? t("TU COPIA ESTÁ CIFRADA", "YOUR COPY IS ENCRYPTED")
+                                                     : t("TU COPIA ESTÁ CORTADA", "YOUR COPY IS CUT SHORT");
+    }
+
     private static void write(File to, byte[] bytes) throws IOException {
         File tmp = new File(to.getParentFile(), to.getName() + ".tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {

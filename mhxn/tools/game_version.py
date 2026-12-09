@@ -80,6 +80,26 @@ def segments(version: dict) -> dict[str, tuple[int, int]]:
     return {k: (int(a, 16), int(s, 16)) for k, (a, s) in version.get("segments", {}).items()}
 
 
+def layout_problem(version: dict, header: exh.ExHeader) -> str | None:
+    """Why a game's code can't be `version`'s (the player says which version it is, build_game.py --game-version, and
+    its tables are used whatever the code's hash): its read-only data or its data where that version has none. A
+    translation or a code mod changes the code, never where these start (every pointer into them would move): another
+    edition of the game does, as the XX "1.0" a player built with (its code 0xAE8A94 bytes, read-only data past 1.0's),
+    which jumped to nowhere 19 ms in. None when they are where the version has them, or the version lists none."""
+    seg = segments(version)
+    want = [(name, seg[key][0], getattr(header, attr).address)
+            for name, key, attr in (("read-only data", "rodata", "ro"), ("data", "data", "data")) if key in seg]
+    wrong = [f"its {name} at 0x{have:08X} (0x{at:08X} in {version['key']})" for name, at, have in want if have != at]
+    if not wrong:
+        return None
+    text = seg.get("text")
+    size = f"its code 0x{header.text.size:X} bytes (0x{text[1]:X} in {version['key']}), " if text else ""
+    return (f"this game's code is another edition's, not {version['name']}: {size}{', '.join(wrong)}. "
+            "A later print of the game may have an update inside it: the port runs only the versions it lists "
+            "(python3 tools/game_version.py list)" + ("; with XX, put the 1.4 update (.cia) beside the game"
+                                                       if version.get("program_id") == "0004000000197100" else ""))
+
+
 def unknown_code_message(program_id: int | None, versions: list[dict]) -> str:
     """What to tell a player whose code.bin is no version the project lists."""
     same_title = [v for v in versions if program_id is not None and v.get("program_id")

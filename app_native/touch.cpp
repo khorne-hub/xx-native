@@ -634,6 +634,12 @@ const float KNOB = .45f;            // the stick's knob, in its base's radius
 // port's runtime/touch.cpp
 const float RUN_ON = 1.6f, RUN_OFF = 1.45f, LOCK_AT = 2.4f, LOCK_R = .42f, LOCK_GRAB = .55f, LOCK_EDGE = .02f;
 const float LOCK_UP = .7f;  // (the thumb's way within about 45 degrees of straight up: the circle shows)
+// (fix1208) A control's R pressed while the run holds R (the stick's rim, its lock, the Run button) is a press of its own
+// for the game: R lets go for RUN_R_GAP and two of the game's frames (at most RUN_R_GAP_MAX), then comes back. The run's
+// R held through it was no new press: what R does from a stance the game counts as sheathed did nothing with a thumb past
+// the stick's rim (the MHGU port's Valor Sheathe slash, gu-native's Discord; the same in its runtime/touch.cpp).
+// Sprinting, it is a short step of the run
+const uint64_t RUN_R_GAP = 50 * MS, RUN_R_GAP_MAX = 250 * MS;
 const uint64_t RUN_X_WAIT = 400 * MS;  // (X pressed: no run's R until this long after, but for X + A in a run whose R
                                        // was held this long already: frame_input)
 const uint64_t RUN_L_WAIT = 70 * MS;   // (a touch L in a village: no run's R until two game frames after, or this long
@@ -1507,8 +1513,8 @@ struct Finger {
     bool out0;             // the weapon was out as it landed (the aim's: a tap that drew the weapon holds nothing open)
     int from_group;        // the slides' group of the button it landed on (slide_group; -1 none: no slide keeps it)
     int kept_ctl, kept_part;  // the button whose press it keeps (show_slide_both: lit as pressed; -1 none)
-    uint64_t join_ns;      // (1.0.2) a thumb slid from R onto the attacks soon after landing on R: the attack's button
-                           // joins R then, R alone till then (slide_lead); 0 none waiting
+    uint64_t join_ns;      // (1.0.2) a thumb slid from R onto the attacks with the Insect Glaive soon after landing on R:
+                           // the attack's button joins R then, R alone till then (slide_lead); 0 none waiting
     bool multi;            // another finger was on the screen while it was (no long press of it hides the controls)
     bool mouse;            // a mouse's click (SDL's finger of it: no long press of it hides the controls)
     bool cam_off;          // (1.0.2, show_camera_right_half) landed on the screen's left half, where no control is: its
@@ -1616,6 +1622,11 @@ struct State {
     bool rim;                // the thumb past the rim runs (RUN_ON, down to RUN_OFF)
     uint64_t run_x_until;    // an attack that draws the weapon (X) was pressed: no run's R until then
     uint64_t run_t0;         // when the run's R began (held since: a sprint going on, which X + A doesn't stop)
+    bool r_own;              // (fix1208) a control's R in the last update (the run's apart)
+    uint64_t r_gap_until;    // (fix1208) a control's R came while the run held R: no R at all until then and two of the
+    uint64_t r_gap_frame;    // game's frames after r_gap_frame, RUN_R_GAP_MAX at most (r_gap_max), so that it comes to
+    uint64_t r_gap_max;      // the game anew; a tap let go meanwhile is owed (r_gap_owed): given as the gap ends, if
+    bool r_gap_owed;         // neither the run nor a control holds R then
     uint64_t run_l_frame, run_l_ns;  // the game's frame and the time an L of the touch controls was last pressed
     float fx, fy;            // the stick's thumb where it is (the knob stops at the rim)
     uint64_t item_flash;
@@ -1973,22 +1984,29 @@ void recompute_held(State &s) {
     for (int i = 0; i < C_COUNT; i++)  // (the buttons a tap holds down, Layout.hold)
         if (bit(s.latched, i)) s.held |= s.latch_btn[i];
 }
-// (1.0.2, 4u T24) A thumb that lands on R and slides onto the attacks with the weapon out keeps R, and the attack's
-// button joins it only once R has been held SLIDE_LEAD and SLIDE_LEAD_FRAMES of the game's frames: the Insect Glaive's
-// kinsect (R + X, R + A) is fired from its aim, which R raises over a few frames, and an X that came sooner was no shot
-// (Bonk's video, a Realme 6i at 30 FPS: R slid onto X 100 and 150 ms after it landed did nothing, so the thumb had to
-// go back onto R and onto X again; 450 ms after, it fired). A slide made later joins at once, as before; the finger
-// lifted while it waits gives both at once, as before
-const uint64_t SLIDE_LEAD = 300 * MS;
-const uint64_t SLIDE_LEAD_FRAMES = 8;
+// (1.0.2, 4u T24; fix1208) A thumb that lands on R and slides onto the attacks with the Insect Glaive out keeps R, and the
+// attack's button joins it once R has been held SLIDE_LEAD (a slide made later joins at once). The kinsect (R + X, and
+// R + A) answers X at once after R, or once R's aim is up, but not in between: on the PC at 60 FPS, a test save's
+// glaive in a field (the hunter's action, MH4U_TRACE_STATE=actions), X 3, 10, 40 and 60 frames after R, and R + X in
+// one frame, gave the kinsect's move (0x056A); X 20 frames after R gave nothing. 1.0.2 waited 300 ms, in that gap on a
+// phone at 30 FPS: "it still did not fix it" (Bonk, 1.0.2), and every other weapon's R + X came late (now the Insect
+// Glaive's alone: r_lead_weapon). R let go and pressed again with X is no way round it: R's release is a move of its
+// own (0x0582) and an R + X right after it was ignored (the same test). The finger lifted while it waits: both at once
+const uint64_t SLIDE_LEAD = 700 * MS;
+const uint64_t SLIDE_LEAD_FRAMES = 2;
 uint64_t slide_lead(const Finger &f) {
     const uint64_t now = SDL_GetTicksNS();
     if (now - f.t0 >= SLIDE_LEAD && (!g_frames_fed || frames_ok(f.f0 + SLIDE_LEAD_FRAMES))) return 0;
     return std::max(now + MS, f.t0 + SLIDE_LEAD);
 }
+// (fix1208) Only with the Insect Glaive (its class, g_game.weapon 13): 1.0.2 made every weapon wait, and the Charge
+// Blade's R + X and R + A slid onto came late (the same player's video, 1.0.2: R lit, R + X 300 ms after it). Any other
+// weapon: both at once, as up to 1.0.1.1
+const int WEAPON_INSECT_GLAIVE = 13;
+bool r_lead_weapon() { return g_game.weapon == WEAPON_INSECT_GLAIVE && g_game.weapon_drawn == 1; }
 bool r_onto_attacks(int from, int from_part, int to) {
     const bool from_r = from == C_R || (from == C_CORNER && from_part == 3);
-    return from_r && slide_group(to, 0) == C_ATTACK && g_game.weapon_drawn == 1;
+    return from_r && slide_group(to, 0) == C_ATTACK && g_game.weapon_drawn == 1 && r_lead_weapon();
 }
 // A finger slid to (x, y) with show_slide_both (slide_group): onto a button of another group, what it pressed as it
 // left the one it landed on stays pressed with that one; back onto the first, that alone; along a group, from one of its
@@ -3099,7 +3117,9 @@ bool finger_event(const SDL_Event &e) {
             if (c == C_SCREEN) touch_toggle_bottom();
             if (c == C_TOWN) town_open(false);
             if (c == C_TREE) weapon_tree_open(false);  // (1.0.2: the Smithy's weapon tree)
-            if (c == C_ITEML || c == C_ITEMR) item_swipe(s, c == C_ITEMR ? 1 : -1), f->rep = now + 420 * MS;
+            // (an arrow: the item on its side, as L+A and L+Y - the right one A's way. Up to 1.0.2.6 they took a swipe's way,
+            // which turns the bar against the finger as the strip follows it, and each arrow brought the other side's item)
+            if (c == C_ITEML || c == C_ITEMR) item_step(s, c == C_ITEMR ? 1 : -1), f->rep = now + 420 * MS;
             if (c == C_LOCKON) lock_toggle("the Lock-on button");  // (as it lands; lit while held, presses nothing)
             if (c == C_MAPTOG) map_toggle();
             if (is_art(c)) art_tap(c - C_ART1);  // (as it lands: the game takes it at its next frame)
@@ -3211,7 +3231,7 @@ bool finger_event(const SDL_Event &e) {
                 // (from Guard with the weapon out and show_guard_slide: R kept, R + X, R + A; from Run: the attack
                 // alone, a draw attack, the run's R let go; from Evade: the attack)
                 f->keep = f->ctl == C_R && guard_slide(s) ? BTN_R : 0;
-                f->join_ns = f->keep ? slide_lead(*f) : 0;  // (1.0.2: R held a moment before the attack, slide_lead)
+                f->join_ns = f->keep && r_lead_weapon() ? slide_lead(*f) : 0;  // (R first a moment: slide_lead)
                 f->ctl = c, f->part = part, recompute_held(s);
                 if (f->keep) {
                     haptics_tap();
@@ -3319,7 +3339,7 @@ void frame_input(State &s, bool controller, UiInput &out) {
     // lifting the finger closes it); a held arrow of the bar turns it again
     for (Finger &f : s.f) {
         if (f.kind == F_BUTTON && (f.ctl == C_ITEML || f.ctl == C_ITEMR) && !f.done && f.rep && now >= f.rep) {
-            item_swipe(s, f.ctl == C_ITEMR ? 1 : -1);  // (held: an item every 170 ms, as a held d-pad in the game's menus)
+            item_step(s, f.ctl == C_ITEMR ? 1 : -1);  // (held: an item every 170 ms, as a held d-pad in the game's menus)
             f.rep = now + 170 * MS;
             haptics_tap();
         }
@@ -3582,7 +3602,25 @@ void frame_input(State &s, bool controller, UiInput &out) {
                                               : now - s.run_l_ns < RUN_L_WAIT);
             s.run = want && (keep || now >= s.run_x_until) && !town_l;
             if (s.run && !ran) s.run_t0 = now;
-            if (s.run) b |= BTN_R;
+            const bool r_own = (b & BTN_R) != 0;  // (fix1208: a control's R, RUN_R_GAP)
+            if (r_own && !s.r_own && ran && s.run && !s.r_gap_until) {
+                s.r_gap_until = now + RUN_R_GAP, s.r_gap_frame = g_frames, s.r_gap_max = now + RUN_R_GAP_MAX;
+                s.r_gap_owed = false;
+                if (g_set.debug) fprintf(stderr, "[touch] run: R pressed by a control while the run held it: R let go a moment (a new press)\n");
+            }
+            s.r_own = r_own;
+            bool gap = false;
+            if (s.r_gap_until) {
+                gap = now < s.r_gap_max && (now < s.r_gap_until || !frames_ok(s.r_gap_frame + 2));
+                if (gap) {
+                    b &= ~(uint64_t)BTN_R, s.r_gap_owed |= r_own;
+                } else {
+                    if (s.r_gap_owed && !r_own && !s.run) pulse(s, BTN_R, min_press());  // (a tap let go in the gap: its R)
+                    s.r_gap_until = 0, s.r_gap_owed = false;
+                    if (g_set.debug) fprintf(stderr, "[touch] run: R back after its gap\n");
+                }
+            }
+            if (s.run && !gap) b |= BTN_R;
             static bool said_x, said_run, said_keep;  // (the log: once a change, what held R said as it lets go too)
             static const char *said_why = "";
             if (g_set.debug && keep && s.run && !said_keep) fprintf(stderr, "[touch] run: R kept with X + A (a sprint: the game's R + X + A)\n");
@@ -4454,35 +4492,49 @@ int part_mask(int i, int part) {
 // (in use: being performed, or its effect lasting); a support move the Prowler can't use now (another move, a fall), the
 // button faded. Its number on the badge, its name (the game's own words) on a plate below while the game gives it (not
 // in Japanese, which the app's font has no letters for). In the editor: as ready
+// The art's state (0 charging, 1 ready, 2 in use, 3 not usable now; the editor's: ready) and its ring round a button of
+// radius `r` at `c`: the gauge filling, the glow, the turning arc, or the faded track. (fix1208) Its own function, so a
+// button with the player's picture on it keeps the ring too: with a picture it was drawn alone and the art's gauge was
+// gone (a player's report, MHXX)
+int art_state(int k, bool edit) {
+    const bool known = !edit && g_game.arts_kind != 0 && k < g_game.arts_count;
+    return known ? g_game.arts[k].state : 1;
+}
+void art_ring(ImDrawList *dl, ImVec2 c, float r, int k, int st, float a) {
+    const UiGameState::Art &art = g_game.arts[k];
+    const uint64_t now = SDL_GetTicksNS();
+    const float ring = r * 1.13f, t = std::max(r * .12f, 1.5f);
+    dl->AddCircle(c, ring, fade(pal::WELL, a * .85f), 48, t * 1.3f);  // (the ring's track)
+    if (st == 0) {
+        const float f = std::clamp(art.gauge, 0.0f, 1.0f);
+        if (f > .005f) {
+            dl->PathArcTo(c, ring, -PI * .5f, -PI * .5f + 2 * PI * f, 48);
+            dl->PathStroke(fade(GOLD, a * .9f), t);
+        }
+    } else if (st == 1) {
+        const float pulse = .5f + .4f * sinf(now / 1e9f * 5.0f);
+        dl->AddCircle(c, ring, fade(GLOW, a), 48, t);
+        dl->AddCircle(c, ring + t * 1.2f, fade(GLOW, a * pulse * .55f), 48, t * .8f);
+    } else if (st == 2) {
+        dl->AddCircle(c, ring, fade(pal::RULE_OUT, a), 48, t);
+        const float an = now / 1e9f * 6.0f;
+        dl->PathArcTo(c, ring, an, an + PI * .55f, 16);
+        dl->PathStroke(fade(pal::WARN_SOFT, a), t);
+    } else {
+        dl->AddCircle(c, ring, fade(pal::INK_OFF, a), 48, t);
+    }
+}
 void art_face(ImDrawList *dl, ImFont *font, const Layout &l, Geo g, int k, bool pressed, bool edit, bool menu, float a,
               float w, float h) {
     const UiGameState::Art &art = g_game.arts[k];
     const bool known = !edit && g_game.arts_kind != 0 && k < g_game.arts_count;
-    const int st = known ? art.state : 1;
+    const int st = art_state(k, edit);
     const uint64_t now = SDL_GetTicksNS();
     const bool lit = pressed || (g_art_flash == k && now < g_art_flash_until);
     if (st == 3) a *= .5f;
     const float r = lit ? g.r * .95f : g.r, ring = r * 1.13f, t = std::max(r * .12f, 1.5f);
     disc(dl, g.c, r, lit, a);
-    dl->AddCircle(g.c, ring, fade(pal::WELL, a * .85f), 48, t * 1.3f);  // (the ring's track)
-    if (st == 0) {
-        const float f = std::clamp(art.gauge, 0.0f, 1.0f);
-        if (f > .005f) {
-            dl->PathArcTo(g.c, ring, -PI * .5f, -PI * .5f + 2 * PI * f, 48);
-            dl->PathStroke(fade(GOLD, a * .9f), t);
-        }
-    } else if (st == 1) {
-        const float pulse = .5f + .4f * sinf(now / 1e9f * 5.0f);
-        dl->AddCircle(g.c, ring, fade(GLOW, a), 48, t);
-        dl->AddCircle(g.c, ring + t * 1.2f, fade(GLOW, a * pulse * .55f), 48, t * .8f);
-    } else if (st == 2) {
-        dl->AddCircle(g.c, ring, fade(pal::RULE_OUT, a), 48, t);
-        const float an = now / 1e9f * 6.0f;
-        dl->PathArcTo(g.c, ring, an, an + PI * .55f, 16);
-        dl->PathStroke(fade(pal::WARN_SOFT, a), t);
-    } else {
-        dl->AddCircle(g.c, ring, fade(pal::INK_OFF, a), 48, t);
-    }
+    art_ring(dl, g.c, r, k, st, a);
     const ImU32 col = st == 1 || lit ? GLOW : st == 2 ? pal::WARN_SOFT : INK;
     icon(dl, g_game.arts_kind == 2 || k >= 3 ? I_PAW : I_ART, g.c, r, fade(col, a), fade(DEEP, a));
     badge(dl, font, ImVec2(g.c.x + r * .7f, g.c.y + r * .7f), std::max(r * .3f, .021f * h), DEFS[C_ART1 + k].letter, a);
@@ -4589,6 +4641,11 @@ void control_face(ImDrawList *dl, ImFont *font, const Layout &l, int i, float w,
         else if (i == C_CORNER) {  // (fitted in the band's whole place round the corner)
             Rect b = bounds(l, i, w, h);
             pic_alone(dl, pic, ImVec2((b.x0 + b.x1) * .5f, (b.y0 + b.y1) * .5f), (b.x1 - b.x0) * .5f, (b.y1 - b.y0) * .5f, a, mask != 0, false);
+        } else if (is_art(i)) {  // (fix1208: a Hunter Art's button with a picture keeps the art's ring, as art_face)
+            const int st = art_state(i - C_ART1, s.edit);
+            const float fa = st == 3 ? a * .5f : a;
+            pic_alone(dl, pic, g.c, g.r, g.r, fa, mask != 0, on);
+            art_ring(dl, g.c, g.r, i - C_ART1, st, fa);
         } else pic_alone(dl, pic, g.c, g.r, g.r, a, mask != 0, on);
         return;
     }

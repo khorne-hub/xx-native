@@ -49,7 +49,7 @@ import java.util.zip.ZipInputStream;
  * No screen of its own but a plate in the colours of the game's windows while the .zip is unpacked, over the game.
  */
 public class DriverActivity extends Activity {
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
     private static final int PICK = 1;
     private static final long MAX_BYTES = 256L * 1024 * 1024;  // (a driver's libraries: some tens of MB)
 

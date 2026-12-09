@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
  *    turns it off. Offline, or any error: nothing is said.
  */
 final class Notices {
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
     static final String REPO = "xx-native";
     // the release key's certificate (android/mhxx.keystore), as the README's Official downloads lists it
     private static final String OFFICIAL = "DCB907AD8E52211A8696613713E408AD7E9B99A2481BB8424E9E6CE736E6B36C";  // (MHXX's own key, android/mhxx.keystore)

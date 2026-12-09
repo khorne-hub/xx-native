@@ -103,3 +103,7 @@ const GameVersion* pc_game_version_of(const std::string& base, const std::string
 // The game's small files into `folder` (the home's game/) from the game, and its update for XX 1.4: "" or what went wrong.
 // version.txt beside them names the version (content.cpp's content_version_of reads it)
 std::string pc_game_prepare(const std::string& base, const std::string& update, const std::string& folder);
+// (fix1208) Why a game that runs without an update (XX 1.0, Generations 1.0: `version`) can't run as that version, in the
+// player's language, or "": its code is another edition's, its read-only data elsewhere (game_version_ro_address; a
+// translation or a code mod never moves it). The Android app's Dump.editionProblem
+std::string pc_game_edition_problem(const std::string& base, const GameVersion* version, bool es);

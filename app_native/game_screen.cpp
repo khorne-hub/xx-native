@@ -21,6 +21,13 @@ bool g_pending = false;
 Uint64 g_pending_since = 0, g_last_ms = 0;
 constexpr Uint64 kSettleMs = 60;
 constexpr float kFadeMs = 130.f;
+// (fix1208) A menu of the game's that comes and goes (the pouch full while gathering in MH3U, hiring a Felyne in MHXX: 45
+// times shown and hidden in 130 game frames, gone 10 to 12 frames each time) made the touch screen blink over the main
+// one. A show that comes within kBounceMs of the last hide is a bounce; after two in a row, the touch screen stays until
+// the menu has been gone kSteadyHideMs (a menu closed for good hides after kSettleMs, as before).
+constexpr Uint64 kBounceMs = 1500, kSteadyHideMs = 1000;
+Uint64 g_hidden_at = 0;
+int g_bounces = 0;
 
 }  // namespace
 
@@ -30,7 +37,7 @@ bool game_screen_game() {
 }
 
 void game_screen_set_on(bool on) {
-    if (on != g_on) std::fprintf(stderr, "[screen] MH3U's single screen %s\n", on ? "on: the touch screen over the main one while it has a menu" : "off");
+    if (on != g_on) std::fprintf(stderr, "[screen] single screen %s\n", on ? "on: the touch screen over the main one while it has a menu" : "off");
     g_on = on;
     if (!on) g_shown = 0.f, g_want = g_pending = false;
 }
@@ -78,8 +85,17 @@ bool game_screen_view(int w, int h, const SDL_FRect& top, bool allowed, SDL_FRec
     const bool menu = allowed && game.touch_menu == 1 && game.touch_menu_top != 1;
     if (menu != g_want) {
         if (!g_pending) g_pending = true, g_pending_since = now;
-        if (now - g_pending_since >= kSettleMs) {
+        const Uint64 settle = !menu && g_bounces >= 2 ? kSteadyHideMs : kSettleMs;
+        if (now - g_pending_since >= settle) {
             g_want = menu, g_pending = false;
+            if (menu) {
+                g_bounces = g_hidden_at && now - g_hidden_at < kBounceMs ? g_bounces + 1 : 0;
+                if (g_bounces == 2)
+                    std::fprintf(stderr, "[screen] the game's menu comes and goes: the touch screen stays until it has been "
+                                         "gone %llu ms\n", static_cast<unsigned long long>(kSteadyHideMs));
+            } else {
+                g_hidden_at = now;
+            }
             std::fprintf(stderr, "[screen] the touch screen %s (game frame %u)\n",
                          menu ? "over the main one: a menu of the game's is on it" : "hidden again", game.frame);
         }

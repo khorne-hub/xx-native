@@ -86,6 +86,9 @@ struct Backend::Impl : std::enable_shared_from_this<Backend::Impl> {
     // over the render area). Off on an Adreno with a Vulkan 1.1 driver (ClearLoadOpsFor, device.cpp): there such a pass
     // loads its attachments, and its depth clear is a clear command inside it.
     bool clear_load_ops = true;
+    // Every pass's render area the whole of its attachments, its viewport and scissor still its own box (WholeRenderAreaFor,
+    // device.cpp: an Adreno on a Vulkan 1.1 driver, the bloom's small passes beside each other in one target)
+    bool whole_render_area = false;
     // Recording on a second thread is on for this device (core/deferred.cpp; DeferRecordingFor, CreateBackend).
     bool defer_recording = false;
     VkPhysicalDeviceLimits limits = {};

@@ -17,7 +17,7 @@ import java.io.File;
  */
 public class PhoenixActivity extends Activity {
     static final String EXTRA_PID = BuildConfig.APPLICATION_ID + ".PID";
-    private static final String TAG = "MH3U";
+    private static final String TAG = "MHXX";
     // (al menos MIN_WAIT_MS aunque /proc ya no lo muestre; más de MAX_WAIT_MS: se lo mata)
     private static final long MIN_WAIT_MS = 300, MAX_WAIT_MS = 3000, POLL_MS = 50;
 

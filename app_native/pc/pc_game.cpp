@@ -120,6 +120,36 @@ const GameVersion* pc_game_version_of(const std::string& base, const std::string
     return UpdateVersion(update);
 }
 
+std::string pc_game_edition_problem(const std::string& base, const GameVersion* version, bool es) {
+    const unsigned want = game_version_ro_address(version);
+    if (version == nullptr || version->update || want == 0 || base.empty()) return "";
+    std::string e;
+    auto file = mh4n::fs::PositionedFile::Open(base, &e);
+    mh4n::fs::dump::Ncch n;
+    if (!file || !mh4n::fs::dump::FindNcch(*file, &n, &e) || !n.no_crypto || n.exheader_size == 0) return "";
+    unsigned char sci[0x40];
+    bool failed = false;
+    if (file->ReadAt(n.base + 0x200, sci, sizeof sci, &failed) != sizeof sci) return "";
+    auto le32 = [&](int o) { return unsigned(sci[o]) | unsigned(sci[o + 1]) << 8 | unsigned(sci[o + 2]) << 16 | unsigned(sci[o + 3]) << 24; };
+    const unsigned ro = le32(0x20), text = le32(0x18);
+    if (ro == want) return "";
+    std::fprintf(stderr, "[app] game folder: %s's code is another edition's: text 0x%X bytes, read-only data at 0x%08X (%s's at "
+                 "0x%08X)\n", base.c_str(), text, ro, version->key, want);
+    const bool xx = version->title == kXXProgram;
+    const std::string name = xx ? "Monster Hunter XX" : "Monster Hunter Generations";
+    char detail[48];
+    std::snprintf(detail, sizeof detail, " (0x%X, 0x%08X)", text, ro);
+    if (es)
+        return "Este " + name + " no es la 1.0 que corre el port: su código es de otra edición (por ejemplo, una tirada posterior "
+               "que ya trae una actualización adentro), y con la librería de la 1.0 se cerraría al empezar." +
+               std::string(xx ? " Pon la actualización 1.4 (.cia) al lado del juego: con ella se juega la 1.4."
+                              : " El port corre Monster Hunter Generations 1.0 de América tal como vino, sin actualizaciones.") + detail;
+    return "This " + name + " isn't the 1.0 the port runs: its code is another edition's (a later print with an update already "
+           "inside it, for example), and with 1.0's library it would close as it starts." +
+           std::string(xx ? " Put the 1.4 update (.cia) beside the game: with it, the game runs as 1.4."
+                          : " The port runs Monster Hunter Generations 1.0 from the USA as it came, without updates.") + detail;
+}
+
 std::string pc_game_prepare(const std::string& base, const std::string& update, const std::string& folder) {
     std::string e;
     const GameVersion* version = pc_game_version_of(base, update);

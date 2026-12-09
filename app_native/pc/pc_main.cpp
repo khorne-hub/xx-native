@@ -1833,6 +1833,7 @@ int main(int argc, char* argv[]) {
             state.menu = game.menu;
             state.weapon_drawn = game.weapon_drawn;
             state.ranged = game.ranged;
+            state.weapon = game.weapon;  // (fix1208: the slide from R, touch.cpp)
             state.bow_type = game.bow_type;
             state.item_bar_shown = game.item_bar_shown;
             state.top_width = game.top_width;

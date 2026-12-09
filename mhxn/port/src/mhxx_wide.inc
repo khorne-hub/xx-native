@@ -452,6 +452,70 @@ bool MhxxGuiCover(const std::string& path) {
     return false;
 }
 
+// (fix1208) The loading picture (GUI\02_common\load\load) on the screen: the game draws the stage's map on its parchment
+// then, with the quest HUD's own map unit, and the HUD's placing of the map (mhxx_hud.inc: the edge, the player's offset
+// and size) put it where the HUD's map goes, off the parchment (3-4 players' reports). The frame it was last drawn (+1)
+u64 mhxx_loading_at = 0;
+
+bool MhxxGuiLoading(const std::string& path) {
+    static constexpr std::string_view load = "GUI\\02_common\\load\\load";
+    return path.size() >= load.size() && std::string_view(path).substr(path.size() - load.size()) == load;
+}
+
+/// (research) MHXX_FIX1208=off: the loading's map and the marks over the world placed as before these changes, to compare
+bool MhxxFix1208Off() {
+    static const bool off = [] {
+        const char* e = std::getenv("MHXX_FIX1208");
+        return e != nullptr && std::string_view(e) == "off";
+    }();
+    return off;
+}
+
+/// Whether the loading picture is up: drawn this frame or the one before (whichever of it and the map comes first)
+bool MhxxLoadingUp() {
+    return !MhxxFix1208Off() && mhxx_loading_at != 0 && frames + 1 - mhxx_loading_at <= 1;
+}
+
+// (fix1208) 2D units the game places over the world by the top screen's camera with no camera of their own (+0x160): the
+// marks over people's heads (the talk's bubble, a quest's mark), the names over the hunters and the Palicoes. The game
+// works their places out from the camera's projection (the wide one, the field of view's too) in the pixels of the
+// viewport's region, the wide picture's: laid out in the console's 400 and moved into the middle with the rest of the 2D,
+// they came out beside the person, by the picture's extra width at each side (a player's 20:9: about 60 pixels right,
+// 4-5 players' reports and two threads). Such a unit is drawn in the wide picture, where the game puts it, as the units
+// with a camera of their own. Told by their rGUI's path, the same in the three versions (Generations' with its
+// language's folder first); `MHXX_GUI_OVER_WORLD` (research): more, ';' between them
+constexpr const char* MHXX_OVER_WORLD[] = {
+    "GUI\\04_lobby\\common\\pl_name",      // (the hunters' names over their heads in the towns and the Hub)
+    "GUI\\04_lobby\\common\\notice_icon",  // (the talk's and the quests' marks over the people in the towns)
+    "GUI\\04_lobby\\common\\destination",  // (a way out's name over it)
+    "GUI\\01_quest\\hud\\hud15_name",      // (the hunters' and the Palicoes' names over them in a quest)
+    // (fix1208, Discord 1580091450060705863: a bowgun's aim, R held: the game puts its crosshair at the middle of the
+    // viewport's region, the wide picture's, so in the console's 400 it came out right of the middle by half the extra
+    // width, 63 of the console's pixels at 20:9; on the PC, the LBG save at 2000x900: 236 pixels right, in the middle here)
+    "GUI\\01_quest\\hud\\hud6_scope",      // (a bowgun's crosshair while it aims)
+};
+
+bool MhxxGuiOverWorld(const std::string& path) {
+    static const std::vector<std::string> over = [] {
+        std::vector<std::string> v(std::begin(MHXX_OVER_WORLD), std::end(MHXX_OVER_WORLD));
+        if (MhxxFix1208Off()) v.clear();  // (research: as before, to compare)
+        const char* e = std::getenv("MHXX_GUI_OVER_WORLD");
+        const std::string s = e ? e : "";
+        for (size_t at = 0; at < s.size();) {
+            const size_t end = std::min(s.find(';', at), s.size());
+            if (end > at) v.push_back(s.substr(at, end - at));
+            at = end + 1;
+        }
+        return v;
+    }();
+    for (const std::string& c : over) {
+        if (path.size() >= c.size() && path.compare(path.size() - c.size(), c.size(), c) == 0 &&
+            (path.size() == c.size() || path[path.size() - c.size() - 1] == '\\')) {
+            return true;
+        }
+    }
+    return false;
+}
 
 void MhxxGuiDraw(RCtx* ctx, RFunc original) {
     MhxxOneGuiDraw(ctx);  // (the single screen notes the touch screen's units: mhxx_single.inc)
@@ -470,6 +534,7 @@ void MhxxGuiDraw(RCtx* ctx, RFunc original) {
     const bool top = v[3] - v[1] == static_cast<s32>(rows) && v[2] - v[0] == static_cast<s32>(LCD_COLUMNS);
     const bool over_world = rd32(ctx, unit + MHXX_GUI_CAMERA) != 0;
     const std::string path = top && !over_world ? MhxxResourcePath(ctx, MhxxGuiResource(ctx, unit)) : "";
+    if (!path.empty() && MhxxGuiLoading(path)) mhxx_loading_at = frames + 1;
     if (options.trace_layout && mhxx_gui_traced.size() < 400 &&
         std::find(mhxx_gui_traced.begin(), mhxx_gui_traced.end(), unit) == mhxx_gui_traced.end()) {
         mhxx_gui_traced.push_back(unit);
@@ -477,7 +542,8 @@ void MhxxGuiDraw(RCtx* ctx, RFunc original) {
                 v[0], v[1], v[2], v[3], top ? " (the top screen)" : "", over_world ? " (over the world)" : "", path);
     }
     static const bool keep_wide = std::getenv("MHXX_GUI_WIDE") != nullptr;  // (research: the GUI as the game draws it)
-    if (!top || over_world || keep_wide) {
+    // (fix1208: the marks and names the game places over the world by the top screen's camera, as the units with a camera)
+    if (!top || over_world || keep_wide || (!path.empty() && MhxxGuiOverWorld(path))) {
         original(ctx);
         return;
     }
@@ -607,6 +673,7 @@ void MhxxWideInstall(const RCodeInfo& info, std::vector<std::string>& log) {
     mhxx_gui_traced.clear();
     mhxx_begins_traced.clear();
     mhxx_gui_pass = MhxxGuiPass{};
+    mhxx_loading_at = 0;
     if (mhxx_wide == nullptr) {
         log.push_back(fmt::format("picture: no addresses for this version (code size {:08X}): widescreen and the field "
                                   "of view off", info.text_size));

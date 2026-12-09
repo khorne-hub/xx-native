@@ -599,15 +599,28 @@ void GatherAllStep(const Guest& g, const GameCalls& c, const Hooks::GameState& s
     }
     const u16 left = g.R16(point + H->pop_left), sure = g.R16(point + H->pop_sure);
     const GatherKind kind = GatherOf(g.R16(h + H->h_set), g.R16(h + (H->h_set + 4)));
-    const bool gathered = kind != GATHER_NONE && gather_point == point && left != POP_ENDLESS &&
-                          (left < gather_left || sure < gather_sure);
+    const bool counted = gather_point == point && left != POP_ENDLESS && (left < gather_left || sure < gather_sure);
+    const bool gathered = kind != GATHER_NONE && counted;
     gather_point = point, gather_left = left, gather_sure = sure;
+    if (counted && !gathered) {  // (fix1208: a player's "some areas don't": which action counted it, once each, to add it)
+        static u32 said[8] = {};
+        const u32 key = static_cast<u32>(g.R16(h + H->h_set)) << 16 | g.R16(h + (H->h_set + 4));
+        if (std::find(std::begin(said), std::end(said), key) == std::end(said)) {
+            for (u32& k : said)
+                if (k == 0) {
+                    k = key;
+                    break;
+                }
+            Log(fmt::format("comfort: gather everything: the point ({}) counted a gather in action {}:{:03X}, not one "
+                            "known as a gather: the rest stays", index, key >> 16, key & 0xffff));
+        }
+    }
     if (!gathered) return;
     if (Call(c, H->fn_quest_busy, {g.R32(H->squest), 5, 1}) != 0) return;
     const u32 tool = kind == GATHER_MINE || kind == GATHER_BUGS ? 1 : 0;
     const u32 pouch = g.R32(H->pouch);
     const bool carried_before = g.R8(h + H->h_carried) == 1 || (g.R32(h + H->h_flags) & 0x10);
-    int more = 0;
+    int more = 0, full_rolls = 0;
     const char* why = "the point is spent";
     for (int n = 0; n < 40; ++n) {
         if (Call(c, H->fn_point_ready, {point}) == 0) break;
@@ -631,9 +644,15 @@ void GatherAllStep(const Guest& g, const GameCalls& c, const Hooks::GameState& s
         if (room >= 0 && room < static_cast<s32>(count ? count : 1)) {  // (none of it fits: the point keeps the gather)
             c.write(c.user, point + H->pop_left, was_left, 2);
             c.write(c.user, point + H->pop_sure, was_sure, 2);
-            why = "the pouch can't carry more of an item (the point keeps the rest)";
+            // (fix1208) and the next roll, as the next press would: an item the pouch is full of (ten Herbs) stopped it
+            // at the first roll of it, and on points rich in it the option gave nothing or one more ("Recolectar todo no
+            // anda en algunas zonas": the PC runner, quest 10107's area 1, its points 0 and 1 with a full stack). Six
+            // such rolls in a row: the point keeps the rest, as before
+            if (++full_rolls < 6) continue;
+            why = "the pouch can't carry more of the point's items (the point keeps the rest)";
             break;
         }
+        full_rolls = 0;
         if (room < 0) {  // (no free slot: left to the game's own gather and its window)
             c.write(c.user, point + H->pop_left, was_left, 2);
             c.write(c.user, point + H->pop_sure, was_sure, 2);

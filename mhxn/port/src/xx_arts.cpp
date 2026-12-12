@@ -13,6 +13,8 @@
 #include <chrono>
 #include <cstdint>
 #include <initializer_list>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -62,6 +64,8 @@ struct ArtsAddresses {
     // slot 281 0x00a6e818, Gen slot 271 0x00a8fd2c: the support move's check asks it with the move's cost); slot_gauge
     // reads the gauge's capacity (XX +0x2f30, Gen +0x2c94)
     u32 support_now;
+    // (research, 1.1) hunter + this: u32, Valor style's gauge, 0 to 1000 (xx_valor_fill); 0 not known
+    u32 valor_gauge;
 };
 constexpr u32 BLOCK_SUPPORT = 8;
 constexpr int SUPPORT_SLOTS = 8;
@@ -74,6 +78,7 @@ constexpr ArtsAddresses XX14 = {
     0, 0, 0,
     0x00d3f39c, 0x00d3f398, 0x1c, 4, 0x00b86110,
     0x00d3bbf8, 0x2474, 10, 0x00d3bc00, 0x23dc,
+    0x23ec,
 };
 constexpr ArtsAddresses XX10 = {  // (XX v1.4's, carried by tools/version_map.py and checked in the code)
     0x0025b160, 0x00a61f78, 0x0031f068, 0x0090532c, 0x0017d5e4, 0x00ad470c, 0x00d2e030,
@@ -81,6 +86,7 @@ constexpr ArtsAddresses XX10 = {  // (XX v1.4's, carried by tools/version_map.py
     0, 0, 0,
     0x00d31e74, 0x00d31e70, 0x1c, 4, 0x00b7b494,
     0x00d2e030, 0x2474, 10, 0x00d2e038, 0x23dc,
+    0x23ec,
 };
 constexpr ArtsAddresses GEN = {  // (from its own panels: cUIOCPanelArtGauge, cUIOCPanelSupportUse, cUIOSupportGauge)
     0x00283430, 0x00a8ff00, 0, 0, 0x00187a30, 0x00af39cc, 0,
@@ -88,6 +94,7 @@ constexpr ArtsAddresses GEN = {  // (from its own panels: cUIOCPanelArtGauge, cU
     0x2c3a, 0x1fdc, 0x100,
     0x00da9944, 0x00da9940, 0x18, 5, 0x00ba54cc,
     0x00da53b0, 0x24d4, 1, 0x00da53b8, 0x2220,
+    0,
 };
 
 const ArtsAddresses* A = nullptr;
@@ -98,6 +105,17 @@ std::atomic<int> asked{-1};
 std::atomic<std::int64_t> asked_until{0};
 constexpr std::int64_t ASK_MS = 150;
 std::atomic<bool> fill_asked{false};  // (tests: art_fill, the arts' gauges full at the next frame)
+// (research, 1.1: tests only, nothing of it runs unless a test sets one of these options at run time - MH4N_SET_LIVE,
+// --set) xx_peek "<hex offset> <words>": the quest's hunter's u32s from that offset in the log at the next frame (up
+// to 128); xx_poke "<hex offset> <hex value> [bytes]": one write there; xx_valor_fill "[value]": Valor style's gauge
+// set (as hits fill it; empty: full), a hit of the hunter's then reaches Valor State, as on the console. The gauge: a
+// u32 of 0 to 1000 (MHGU's at +0x2790 of its hunter, found by comparing its snapshots; XX's at +0x23ec, the same
+// neighbours 0x3a4 lower: xx_poke there filled the bar over the hunter's name; Generations' not known)
+std::mutex research_mutex;
+u32 peek_offset = 0, peek_words = 0, poke_offset = 0, poke_value = 0;
+int poke_bytes = 0;
+int valor_fill = -1;  // (-1 none asked)
+constexpr u32 VALOR_FULL = 1000;
 
 std::mutex mutex;
 Hooks::GameState shown;  // (arts_* only, under the mutex)
@@ -223,6 +241,27 @@ void FillArts() {
     fill_asked = true;
 }
 
+bool ResearchOption(const std::string& key, const std::string& value) {
+    std::lock_guard lock(research_mutex);
+    if (key == "xx_peek") {
+        unsigned off = 0, n = 0;
+        if (std::sscanf(value.c_str(), "%x %u", &off, &n) < 1) return true;
+        peek_offset = off & ~3u, peek_words = std::clamp(n, 1u, 128u);
+        return true;
+    }
+    if (key == "xx_poke") {
+        unsigned off = 0, v = 0, bytes = 4;
+        if (std::sscanf(value.c_str(), "%x %x %u", &off, &v, &bytes) < 2) return true;
+        poke_offset = off, poke_value = v, poke_bytes = bytes == 1 || bytes == 2 ? static_cast<int>(bytes) : 4;
+        return true;
+    }
+    if (key == "xx_valor_fill") {
+        valor_fill = value.empty() ? static_cast<int>(VALOR_FULL) : std::clamp(std::atoi(value.c_str()), 0, 1000);
+        return true;
+    }
+    return false;
+}
+
 void UseArt(int index) {
     if (index < 0 || index >= Hooks::GameState::ARTS_MAX) return;
     asked_until = NowMs() + ASK_MS;
@@ -245,6 +284,30 @@ void ArtsFrame(const GameCalls& calls) {
     const Hooks::GameState now = State();
     int weapon = -1;
     const u32 hunter = now.place == Hooks::GameState::PLACE_QUEST ? Game::QuestHunter(g, &weapon) : 0;
+    if (hunter != 0) {  // (research: tests only, above)
+        std::lock_guard lock(research_mutex);
+        if (peek_words != 0) {
+            std::string line = fmt::format("research: hunter {:08x} +{:x}:", hunter, peek_offset);
+            for (u32 i = 0; i < peek_words; ++i) line += fmt::format(" {:08x}", g.R32(hunter + peek_offset + 4 * i));
+            Log(line);
+            peek_words = 0;
+        }
+        if (poke_bytes != 0 && calls.write != nullptr) {
+            calls.write(calls.user, hunter + poke_offset, poke_value, poke_bytes);
+            Log(fmt::format("research: hunter {:08x} +{:x} = {:x} ({} bytes)", hunter, poke_offset, poke_value,
+                            poke_bytes));
+            poke_bytes = 0;
+        }
+        if (valor_fill >= 0 && calls.write != nullptr) {
+            if (A->valor_gauge != 0) {
+                calls.write(calls.user, hunter + A->valor_gauge, static_cast<u32>(valor_fill), 4);
+                Log(fmt::format("research: the Valor gauge set to {} for a test", valor_fill));
+            } else {
+                Log("research: the Valor gauge's place is not known in this version");
+            }
+            valor_fill = -1;
+        }
+    }
     const u32 equip = hunter ? g.R32(hunter + A->equip) : 0;
     const u32 block = Guest::Heap(equip) ? equip + A->block : 0;
     const u32 vtable = hunter ? g.R32(hunter) : 0;

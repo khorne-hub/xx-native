@@ -28,6 +28,7 @@ const char* const kLive[] = {"fps", "refresh_rate", "steady", "dither", "antiali
                              "supply_box_wait", "event_skip", "eat_fast",
                              "single_screen", "effects", "grass", "monsters_on_map", "damage_numbers",
                              "monster_health_bar", "quick_items", "bow_aim", "damage_number_burst", "net_sync",
+                             "weapon_tree_reveal",  // (v11, D4)
                              // (MHXX's and Generations' options for playing together: mhxn xx_online.cpp)
                              "monster_hp_1", "monster_hp_2", "monster_hp_3", "monster_hp_4", "monster_hp_village",
                              "village_in_hub", "sync_small_monsters"};

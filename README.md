@@ -49,6 +49,19 @@ Talk with other players and ask for help in the community's [Discord](https://di
 - **The app in crimson and gold**, the colours of XX's logo
 - An optional FPS counter, with the phone's temperature
 - The touch screen can also go beside the game, under it, or in a corner (moved, resized, see-through or hidden)
+- **SGSR 1** (gear, **Graphics & Audio**, **Upscale filter**): Snapdragon Game Super Resolution 1 scales the top screen up
+  in a single pass, lighter than FSR 1, on any GPU, with its own **SGSR 1 sharpness** (80 % by default). On a phone the
+  filter also has **Sharp pixels**
+- **3D resolution above the screen's:** **3D resolution** also has 125, 150 and 200 % (shown in red): the picture is
+  drawn larger and scaled down, sharper, but it takes more GPU and memory and can lower the FPS, heat the phone or close
+  the game. At your own risk
+- **Vignette** (gear, **Graphics & Audio**, **Colour**, off by default): the top screen's corners darker, 0 to 100, never
+  the touch screen or this menu
+- **Heat limit** (gear, **Graphics & Audio**, and on the builder's screen, the same setting): **Normal**, for phones, or
+  **High (fan)**, only for devices with a fan such as gaming handhelds: the game keeps its threads off the power-saving
+  cores and raises the clocks sooner, and the phone build goes one heat step further and pauses with the battery at
+  52 °C instead of 47 °C. On a phone without a fan it can get too hot and drain the battery faster: at your own risk
+- **FPS counter size:** Small, Medium (by default) or Large
 
 ### Touch controls
 
@@ -74,6 +87,22 @@ Talk with other players and ask for help in the community's [Discord](https://di
 - **The town's actions** (Gestures, Connect, Friends, the World Map) without the touch screen
 - **The phone's keyboard** for your hunter's name and the game's other text boxes: what you type goes into the game's
   own box
+- **Picture sets, by name and by weapon:** a picture named after a button goes on that button by itself when you add it:
+  `<button>.png`, such as `attack.png`, `dodge.png`, `guard.png`, `sheathe.png`, `stick.png`, `stick_knob.png`,
+  `menupad.png`, `ml.png` or `combo1.png` (the editor's **Picture** window shows each button's name). With a weapon in
+  front, `<weapon>-<button>.png`, it shows only with that weapon in hand: `gs`, `ls`, `sns`, `db`, `hammer`, `hh`, `lance`, `gl`, `sa`, `cb`, `ig`, `lbg`, `hbg`, `bow`, `prowler` (for example `gs-attack.png`,
+  `bow-fire.png`). On Android, **Add pictures** takes a whole folder at once; on PC, several files. The names are the
+  same in the MHGU, MHXX, MH4U and MH3U ports, so a set can be shared (export a profile to share it with its pictures)
+- **A picture on every button:** the menu pad's tabs (L and R) and SELECT take one too, and the editor moves and sizes
+  them one by one. **Letters**, in the **Picture** window, draws a button's letters (A+X) over your picture
+- **Profile names:** a profile's page, **Name**: a name of yours (Bow, Lance, Emulator...), shown in the lists
+- **Auto-run button** (gear, **Controls**, **Buttons on the screen**, off by default): a tap starts a run that keeps going
+  by itself; another tap, the stick, the weapon or a menu ends it
+- **ZR opens the chat in towns:** the touch ZR in a town opens the chat with the keyboard up, to write a line at once;
+  in a quest it is the kick
+- **Confirm and Back in menus** (gear, **Controls**, **Buttons on the screen**, on by default): with a menu of the game's
+  open and the touch screen hidden, two plates, **Back (B)** and **Confirm (A)**, where the screen has no such
+  buttons
 
 ### Controllers and keyboard
 
@@ -89,6 +118,8 @@ Talk with other players and ask for help in the community's [Discord](https://di
 - **Damage numbers**, with **By hit**'s colours (weak points orange, your Palico's white), on small monsters too
 - **The monsters always on the map**, as with a paintball
 - **The bow and the bowguns aim at the monster** the hunter faces
+- **Weapon tree: show what's ahead** (gear, **Graphics & Audio**, **Screen and HUD**, **Hunting aids**, off by default):
+  the weapon tree names every upgrade of the line, with its stats and materials, instead of a "?" after the next step
 
 ### Comforts (all optional)
 
@@ -207,6 +238,17 @@ When it says the game code is ready, two files are in your folder, for example `
 yourself and don't share them.**
 
 Developers can build the same library on a PC from this repository's source: see [Building the app](#building-the-app).
+
+**Visible folder** (on the builder's screen): `Documents/MHXX`, or a folder you choose, keeps the builder's downloads (`tools`:
+Python and Zig are not downloaded again after **Delete the tools**, a reinstall, or on another phone with a copy of the
+folder), copies of the logs (`logs`) and your save's backups (`backups`), in a folder any file manager opens
+(Android/data can't be opened on most phones). It needs access to all files (Android 11 and newer) or the storage
+permission (Android 10 and older); without it everything stays in the app's folder, as before. **Heat limit** is on this
+screen too.
+
+**Your save's backups:** at the first start after an install or an update, and once a day while your save is in the
+app's own folder (an uninstall deletes that one), the app copies it to `backups` in the visible folder (without access
+to it, to the app's `save_backups`). The last 5 of each kind are kept.
 
 ## Update to a new version
 
@@ -328,6 +370,14 @@ Played during development: MHGU and MHXX together on PCs, through a hub server a
 (hubs, whole quests with carving and rewards, groups of 3 and 4, players who leave or whose game stops), and on phones (an
 MHGU phone in a PC's MHXX hub, through a server and on the same Wi-Fi; an MHXX phone in a PC's hub).
 
+- **Invite from the chat:** the chat's options (its gear) have **Invite to this room**, and your friends join with one
+  tap (**Join this room** shows only on lines of this game). The chat window is sized from either bottom corner, each
+  one a thumb's size
+- **A question about mods before going online** (gear, **Multiplayer**, **Warn about mods**, on by default): once a
+  session, before you join or host a room or a hub, it names the mods and cheats you have on, since the other hunters
+  see what they change: **Turn off the cheats and go on**, **Go on with them** or **Cancel**; with **Play with MHGU players** it comes before the hub server is asked. It never stops you
+  from playing online
+
 ## If something goes wrong
 
 | Problem | What to do |
@@ -377,6 +427,10 @@ Everything the app has (above), with the PC's own:
   GU port** and **Save for the GU port**. A PC and a phone play together in one hub
 - If the game closes because of an error, a window says what happened and opens the log's folder. The game stops while
   its window is minimized (**F1**, **System**, **Pause in the background**)
+- **1.1's options on PC too:** SGSR 1 in the **Upscale filter**, the 3D resolution up to 200 % (at your own risk: more
+  GPU, a hotter PC), the **Vignette**, the **FPS counter size**, **Weapon tree: show what's ahead**, the question about
+  mods, **Invite to this room**, and button picture sets by name (several files at once). The heat limit, the save's
+  backups and the visible folder are Android's
 
 ### What you need on PC
 

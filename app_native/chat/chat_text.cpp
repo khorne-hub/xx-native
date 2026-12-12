@@ -13,12 +13,21 @@ std::string fmt1(const char *f, const std::string &a) {
     snprintf(b, sizeof b, f, a.c_str());
     return b;
 }
+}  // namespace
+
 std::string game_title(const std::string &g) {
-    return g == "mh4u" ? "MH4U" : g == "mh3u" ? "MH3U" : g == "mhxx" ? "MHXX" : g == "mhgen" ? "MHGen" : "MHGU";
+    return g == "mh4u" ? "MH4U" : g == "mh3u" ? "MH3U" : g == "mhxx" ? "MHXX" : g == "mhgen" ? "MHGen" : g == "mhgu" ? "MHGU" : "";
 }
 // The port's link is a room (MH4U, MH3U, MHXX and Generations: Azahar's rooms), not MHGU's hub
 bool rooms_port() { return game() != "mhgu"; }
-}  // namespace
+bool share_usable(const Line &l) {
+    if (l.mine || l.system || l.share != (rooms_port() ? SHARE_ROOM : SHARE_KEY)) return false;
+    std::string g = l.game;  // (Global: the game the line names; General: this one's; a friend's: their presence's)
+    if (l.channel == FRIEND)
+        for (const Person &p : people())
+            if (p.id == l.peer) g = p.game;
+    return g.empty() || g == game();
+}
 
 void set_spanish(bool on) { g_es = on; }
 bool spanish() { return g_es; }

@@ -32,7 +32,7 @@ set(MH4U_SHARED_SRC controls.cpp padmap.cpp ui.cpp touch.cpp town.cpp game_scree
     app_live.cpp first_run.cpp chat_app.cpp cache_clear.cpp verify_files.cpp diag.cpp hunt_numbers.cpp hunt_bars.cpp
     quick_items.cpp)
 # (1.0.2: the Upscale filter's FSR 1, the Smithy's weapon tree, a control profile's .zip written for Export)
-list(APPEND MH4U_SHARED_SRC fsr1.cpp weapon_tree_ui.cpp weapon_tree_panel.cpp zipw.c)
+list(APPEND MH4U_SHARED_SRC fsr1.cpp vignette.cpp weapon_tree_ui.cpp weapon_tree_panel.cpp zipw.c)
 set(MH4U_PC_SRC pc/pc_main.cpp pc/pc_launcher.cpp pc/pc_screens.cpp pc/pc_platform.cpp pc/pc_gl.cpp pc/pc_display.cpp
     pc/pc_hdr.cpp pc/pc_stats.c pc/pc_perf.cpp pc/pc_vsync.cpp pc/pc_input.cpp pc/MHXX.rc frame_gen.cpp)
 # (the game this program runs: pc_game.h, its files read and prepared: pc_game.cpp)

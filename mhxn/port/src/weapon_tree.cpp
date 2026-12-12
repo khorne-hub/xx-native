@@ -125,6 +125,7 @@ struct Options {
     std::uint32_t states = ~0u;  // weapon_tree_states: the Smithy's states (bits 0-31) whose list's weapon shows
 };
 Options options;
+std::atomic<bool> reveal{false};  // (v11, D4) weapon_tree_reveal: the whole line named, no "?" (weapon_tree_view.h Build)
 void (*log_line)(const std::string&) = nullptr;
 std::atomic<std::string (*)(int, int, int)> name_of{nullptr};  // SetNames
 std::atomic<void (*)(int)> prepare_names{nullptr};
@@ -425,7 +426,7 @@ bool TreeXx(const Smithy& now, const std::vector<std::uint8_t>& had, int worn, i
     for (int i = 0; i < n; ++i)  // (the level of its parent that upgrades into it)
         for (const auto& k : bases[i].kids)
             if (k.second < n && cls->weapons[k.second].from_level == 0) cls->weapons[k.second].from_level = k.first;
-    *view = weapon_tree::Build(*cls, now.id, have, worn);
+    *view = weapon_tree::Build(*cls, now.id, have, worn, reveal.load(std::memory_order_relaxed));
     return !view->nodes.empty();
 }
 
@@ -539,7 +540,7 @@ bool Tree(weapon_tree::Class* cls, weapon_tree::View* view, int* type) {
             for (weapon_tree::Material& m : r->items)
                 if (item != nullptr) m.name = item(now.language, m.item);
     }
-    *view = weapon_tree::Build(*cls, now.id, had, worn);
+    *view = weapon_tree::Build(*cls, now.id, had, worn, reveal.load(std::memory_order_relaxed));
     *type = now.type;
     return !view->nodes.empty();
 }
@@ -562,6 +563,8 @@ bool SetOption(const std::string& key, const std::string& value) {
         }
     } else if (key == "weapon_tree_trace") {
         options.trace = IsOn(value);
+    } else if (key == "weapon_tree_reveal") {  // (v11, D4: off unless on)
+        reveal.store(IsOn(value), std::memory_order_relaxed);
     } else {
         return false;
     }
@@ -661,6 +664,7 @@ bool LoadXx(bool (*read)(const std::string& path, std::vector<std::uint8_t>* out
 
 void Reset() {
     options = Options{};
+    reveal.store(false, std::memory_order_relaxed);
     mh3u = false;
     tables_read = false;
     frames = box_at = 0;

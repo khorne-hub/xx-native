@@ -45,6 +45,7 @@ bool memory_known = false;
 
 void ArtsReset(Version version);  // (xx_arts.cpp)
 void FillArts();
+bool ResearchOption(const std::string& key, const std::string& value);  // (xx_arts.cpp: tests only)
 
 void Log(const std::string& line) {
     if (log_line) log_line("xx: " + line);
@@ -127,6 +128,7 @@ bool SetOption(const std::string& key, const std::string& value) {
         FillArts();
         return true;
     }
+    if (ResearchOption(key, value)) return true;  // (research: xx_peek, xx_poke, xx_valor_fill; tests only)
     if (key == "xx_point_here") {  // (tests: a gathering point brought to the hunter, xx_comfort.cpp)
         Comfort::PointHere();
         return true;

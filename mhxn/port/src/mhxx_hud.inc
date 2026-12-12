@@ -75,13 +75,18 @@ constexpr MhxxHudUnit MHXX_HUD_UNITS[] = {
     {"hud\\hud13_flute", MHXX_HUD_SHARPNESS, {}},
     {"hud\\hud14_chargeAx", MHXX_HUD_SHARPNESS, {}},
     {"hud\\hud17_barrel", MHXX_HUD_SHARPNESS, {}},
-    {"hud\\hud_ny0", MHXX_HUD_BARS, {}},        // (a Prowler's)
-    {"hud\\hud_ny1", MHXX_HUD_BARS, {}},
+    // a Prowler's: its acorns beside the clock (hud_ny0, nodes at 52, 9 and 68, 9) with the bars; its support moves'
+    // bar (hud_ny1, the selector with L and Y over "(No Move)" and the gauge, nodes from 274, 187 to 366, 233) where a
+    // hunter's item bar is, with the items (1.1, Discord 1580388774251331626 and 1580473167892451390: with the bars it
+    // left the place the player gave the item bar, and at 80 % it went toward the bars' top left, not to its corner)
+    {"hud\\hud_ny0", MHXX_HUD_BARS, {}},
+    {"hud\\hud_ny1", MHXX_HUD_ITEMS, {}},
     // the area's map and its icons (a stage's map01dn, an area's m01a03dn...), on the top screen while the touch screen's
     // panels have no Map
     {"map\\", MHXX_HUD_MAP, {}},
     // left as they are: the names over the hunters and the Palicoes (placed over their heads in the world), a
-    // bowgun's crosshair (at the whole picture's middle): both drawn in the wide picture (mhxx_wide.inc MHXX_OVER_WORLD)
+    // bowgun's crosshair (at the whole picture's middle): both drawn in the wide picture (mhxx_wide.inc MHXX_OVER_WORLD);
+    // a bowgun's scope view (R tapped) as the 2D is, in the middle (MhxxScopeView)
     {"hud\\hud15_name", MHXX_HUD_LEAVE, {}},
     {"hud\\hud6_scope", MHXX_HUD_LEAVE, {}},
     // the game's other HUD (hud_size alone): the pop-ups in the middle
@@ -111,7 +116,8 @@ int MhxxHudUnitOf(const std::string& path) {
 // "hide <part of a path>" (its units not drawn; "hide" alone: none), "axes <rows from the left 0|1> <columns from the
 // top 0|1>" (the viewport's axes on the screen), "box <part> x0 y0 x1 y1" (a part's art, the console's 400 x 240),
 // "part <part of a path> <part>" (a unit's part), "nodes <hex mask>" (hud0's groups hidden, bit i the i-th), "group <i>
-// <part>" (hud0's group i in that part; -1: by its place), "split 0|1" (hud0 drawn whole, as the bars' part, or apart)
+// <part>" (hud0's group i in that part; -1: by its place), "split 0|1" (hud0 drawn whole, as the bars' part, or apart),
+// "tree <part of a path>" (that unit's GUI tree logged as its nodes' flags or places change: MhxxHudTreeTrace)
 struct MhxxHudResearch {
     int trace = 0;
     std::string hide;
@@ -119,6 +125,7 @@ struct MhxxHudResearch {
     u32 nodes = 0;
     int groups[32];
     bool split = true;
+    std::string tree;
     MhxxHudResearch() { std::fill(std::begin(groups), std::end(groups), -1); }
 };
 MhxxHudResearch mhxx_hud_research;
@@ -169,6 +176,9 @@ bool MhxxHudCommand(const std::string& command) {
         int on = 1;
         in >> on;
         r.split = on != 0;
+    } else if (what == "tree") {
+        r.tree.clear();
+        in >> r.tree;
     } else {
         return false;
     }
@@ -321,6 +331,155 @@ int MhxxHud0Groups(RCtx* ctx, u32 unit, u32 (&nodes)[MHXX_HUD0_GROUPS], int (&pa
     }
     mhxx_hud0_traced = unit;
     return count;
+}
+
+/// (research, mhxx_hud = "tree <part of a path>") the GUI tree of a top-screen unit whose path has that part, logged when
+/// its nodes' shown flags (bits 0 and 3) or places (whole pixels) change, at most once every 10 frames a unit and 400
+/// times in all: each node depth first (96 at most) with its depth, its vtable, its flags and its place from its parent
+void MhxxHudTreeTrace(RCtx* ctx, u32 unit, const std::string& path) {
+    std::string want;
+    {
+        std::lock_guard lock(mhxx_hud_mutex);
+        want = mhxx_hud_research.tree;
+    }
+    if (want.empty() || path.find(want) == std::string::npos) return;
+    static std::vector<std::pair<u32, std::string>> last;  // (each unit's last logged look)
+    static std::vector<std::pair<u32, u64>> when;
+    static int logged = 0;
+    if (logged >= 400) return;
+    const u32 root = rd32(ctx, unit + MHXX_GUI_INSTANCE);
+    if (!MhxxHeap(root)) return;
+    struct Node {
+        u32 at;
+        int depth;
+    };
+    std::vector<Node> stack{{root, 0}};
+    std::string look, nodes;
+    for (int count = 0; !stack.empty() && count < 96; ++count) {
+        const Node e = stack.back();
+        stack.pop_back();
+        const u32 f = rd32(ctx, e.at + MHXX_NODE_FLAGS);
+        const float x = ReadF32(ctx, e.at + MHXX_NODE_X), y = ReadF32(ctx, e.at + MHXX_NODE_Y);
+        look += fmt::format("{}:{:x}:{:.0f},{:.0f};", count, f & 9u, x, y);
+        nodes += fmt::format(" [{} d{} {:08x} vt {:08x} f {:08x} at {:.1f},{:.1f}]", count, e.depth, e.at, rd32(ctx, e.at), f,
+                             x, y);
+        const u32 next = rd32(ctx, e.at + MHXX_NODE_NEXT), child = rd32(ctx, e.at + MHXX_NODE_CHILD);
+        if (e.depth > 0 && MhxxHeap(next)) stack.push_back({next, e.depth});
+        if (MhxxHeap(child)) stack.push_back({child, e.depth + 1});
+    }
+    auto seen = std::find_if(last.begin(), last.end(), [&](const auto& p) { return p.first == unit; });
+    auto at = std::find_if(when.begin(), when.end(), [&](const auto& p) { return p.first == unit; });
+    if (seen != last.end() && seen->second == look) return;
+    if (at != when.end() && frames - at->second < 10) return;
+    if (seen == last.end()) last.push_back({unit, look}), seen = last.end() - 1;
+    if (at == when.end()) when.push_back({unit, frames}), at = when.end() - 1;
+    seen->second = look, at->second = frames;
+    ++logged;
+    LogInfo("HUD (MHXX): frame {} tree of {:08x} {}:{}", frames, unit, path, nodes);
+}
+
+/// Whether a path ends with `tail` after a folder's '\' (or is it)
+bool MhxxPathEnds(const std::string& path, std::string_view tail) {
+    return path.size() >= tail.size() && std::string_view(path).substr(path.size() - tail.size()) == tail &&
+           (path.size() == tail.size() || path[path.size() - tail.size() - 1] == '\\');
+}
+
+// (1.1, Discord 1580621591094624286: the scope's ring left of the middle at 20:9, a Spreadtrum phone at 1600 x 720 with
+// a light bowgun) A bowgun's hud6_scope holds both of its aims: the quick aim's crosshair (R held), a node the game
+// places where it aims, at the viewport's middle (the wide picture's: fix1208 drew the unit there), and the scope view's
+// ring and lines (R tapped: Generations' and XX's manual, "Scope (Press)"), a node at the console's middle, 200, 120,
+// laid out in its 400 as the rest of the 2D: drawn in the wide picture it came at 200 of 520, left of the middle by the
+// picture's extra width (PC, the LBG save at 1600 x 720: the ring's middle at 615 of 1600, as the player's shot). The
+// tree (mhxx_hud = tree, XX v1.4): the scope's node at 200, 120 has its flags' bit 3 only while the scope view is up
+// (0x11b, else 0x113), the crosshair's node, at 262, 134 there, only in the quick aim. While the scope's node is drawn,
+// the unit is drawn as the 2D is, its 400 in the middle.
+constexpr float MHXX_SCOPE_X = 200.0f, MHXX_SCOPE_Y = 120.0f;
+bool MhxxScopeView(RCtx* ctx, u32 unit, const std::string& path) {
+    if (!MhxxPathEnds(path, "hud\\hud6_scope")) return false;
+    const u32 root = rd32(ctx, unit + MHXX_GUI_INSTANCE);
+    if (!MhxxHeap(root) || (rd32(ctx, root + MHXX_NODE_FLAGS) & 9u) != 9u) return false;
+    // (the root's groups and their nodes: two levels, as the runs' trees)
+    int seen = 0;
+    for (u32 g = rd32(ctx, root + MHXX_NODE_CHILD); MhxxHeap(g) && seen < 16; g = rd32(ctx, g + MHXX_NODE_NEXT), ++seen) {
+        if ((rd32(ctx, g + MHXX_NODE_FLAGS) & 9u) != 9u) continue;
+        int k = 0;
+        for (u32 n = rd32(ctx, g + MHXX_NODE_CHILD); MhxxHeap(n) && k < 16; n = rd32(ctx, n + MHXX_NODE_NEXT), ++k) {
+            if ((rd32(ctx, n + MHXX_NODE_FLAGS) & 9u) == 9u && std::fabs(ReadF32(ctx, n + MHXX_NODE_X) - MHXX_SCOPE_X) < 0.5f &&
+                std::fabs(ReadF32(ctx, n + MHXX_NODE_Y) - MHXX_SCOPE_Y) < 0.5f) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// (1.1, Discord 1579410793773137970: the NPCs' talk bubbles beside them, a player with fov 1.35, still with 1.0.2.7)
+// The marks the game places over the world without a camera of their own (mhxx_wide.inc MHXX_OVER_WORLD) are worked out
+// from the top screen's camera as the game has it, without the port's own changes to the 3D drawn (its fov, and the
+// widening past the picture rendered: MhxxProjMatrix): with fov 1.35 the names over the Palicoes came out from them away
+// from the middle by a third more (PC, the LBG save at 1600 x 720). Each mark, the first node of its branch with a place
+// of its own, is moved toward the picture's middle as those changes move the 3D (mhxx_view_kx, _ky) for the draw, and put
+// back after: the marks keep their size. Not the scope's crosshair (it stays at the middle).
+// (1.1, the phone group: the Hub's Prep Area, the Armory's and the Smithy Felyne's talk bubbles, which are pl_name's:
+// with fov changed while the hunter stood still they stayed where they were) A node's picture is worked out again from
+// its place only when the game moves it, which sets its flags' bits 16 and 17 (0x0003011b on the Palicoes' names as they
+// move, 0x0000011b on a bubble over a person standing still: mhxx_hud = tree): a bubble kept the place of the fov it
+// first came with. So a moved node gets those bits for the draw too, and its flags as they were after.
+// Not destination's banner either (a facility's or a way out's name with the A button, "Armory & Smithy" in the Prep
+// Area): its nodes are at places of its own layout (0,5, 0,26, 242,5...: mhxx_hud = tree destination), the picture's
+// top-left corner, not worked out from the world: moved, fov 1.35 took it from the corner toward the middle (PC).
+constexpr u32 MHXX_NODE_MOVED = 0x30000;
+void MhxxOverWorldDraw(RCtx* ctx, RFunc original, u32 unit, const s32 (&v)[4], const std::string& path) {
+    const float rendered = WideRows() ? WideRows() / static_cast<float>(LCD_COLUMNS) : NATIVE_ASPECT;
+    const bool widened = options.widescreen > 0.0f && std::fabs(options.widescreen - rendered) > 0.001f;
+    const float kx = mhxx_view_kx.load(std::memory_order_relaxed), ky = mhxx_view_ky.load(std::memory_order_relaxed);
+    const u32 root = rd32(ctx, unit + MHXX_GUI_INSTANCE);
+    if ((options.fov == 1.0f && !widened) || (kx == 1.0f && ky == 1.0f) || !(kx > 0.0f) || !(ky > 0.0f) ||
+        MhxxPathEnds(path, "hud\\hud6_scope") || MhxxPathEnds(path, "common\\destination") || !MhxxHeap(root) ||
+        MhxxFix1208Off()) {
+        original(ctx);
+        return;
+    }
+    // (the GUI's x runs along the viewport's rows, its y along its columns: the picture's middle)
+    const float cx = static_cast<float>(v[3] - v[1]) * 0.5f, cy = static_cast<float>(v[2] - v[0]) * 0.5f;
+    struct Moved {
+        u32 node;
+        u32 x, y, flags;  // (as they were, bits)
+    };
+    Moved moved[64];
+    int count = 0;
+    struct Branch {
+        u32 node;
+        float ax, ay;  // (its parent's place in the picture)
+    };
+    Branch stack[64];
+    int depth = 0;
+    stack[depth++] = {root, 0.0f, 0.0f};
+    for (int visits = 0; depth > 0 && visits < 256 && count < 64; ++visits) {
+        const Branch b = stack[--depth];
+        for (u32 n = b.node == root ? rd32(ctx, root + MHXX_NODE_CHILD) : b.node; MhxxHeap(n) && count < 64;
+             n = rd32(ctx, n + MHXX_NODE_NEXT)) {
+            const float x = ReadF32(ctx, n + MHXX_NODE_X), y = ReadF32(ctx, n + MHXX_NODE_Y);
+            if (!std::isfinite(x) || !std::isfinite(y)) continue;
+            if (x == 0.0f && y == 0.0f) {  // (a group: its nodes)
+                const u32 child = rd32(ctx, n + MHXX_NODE_CHILD);
+                if (MhxxHeap(child) && depth < 64) stack[depth++] = {child, b.ax, b.ay};
+                continue;
+            }
+            const float px = b.ax + x, py = b.ay + y;  // (the mark's place in the picture)
+            const u32 flags = rd32(ctx, n + MHXX_NODE_FLAGS);
+            moved[count++] = {n, rd32(ctx, n + MHXX_NODE_X), rd32(ctx, n + MHXX_NODE_Y), flags};
+            WriteF32(ctx, n + MHXX_NODE_X, cx + (px - cx) * kx - b.ax);
+            WriteF32(ctx, n + MHXX_NODE_Y, cy + (py - cy) * ky - b.ay);
+            wr32(ctx, n + MHXX_NODE_FLAGS, flags | MHXX_NODE_MOVED);
+        }
+    }
+    original(ctx);
+    for (int i = 0; i < count; ++i) {
+        wr32(ctx, moved[i].node + MHXX_NODE_X, moved[i].x);
+        wr32(ctx, moved[i].node + MHXX_NODE_Y, moved[i].y);
+        wr32(ctx, moved[i].node + MHXX_NODE_FLAGS, moved[i].flags);
+    }
 }
 
 /// A unit's draws on the top screen: each in its viewport's fields `physical`, with hud0's groups of `hide` (bit i: the

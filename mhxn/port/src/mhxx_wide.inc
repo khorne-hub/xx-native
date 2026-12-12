@@ -120,6 +120,25 @@ bool MhxxElsewhere(RCtx* ctx, u32 camera) {
     return false;
 }
 
+/// Whether `camera` is a viewport's of the top screen's picture itself (the top screen, no sub-scene of its own).
+bool MhxxTopViewCamera(RCtx* ctx, u32 camera) {
+    const u32 scamera = mhxx_wide ? rd32(ctx, mhxx_wide->scamera) : 0;
+    for (u32 i = 0; scamera != 0 && i < 8; ++i) {
+        const u32 vp = scamera + MHXX_SCAMERA_VIEWPORTS + i * MHXX_VIEWPORT_SIZE;
+        if (rd32(ctx, vp + MHXX_VIEWPORT_CAMERA) == camera && rd8(ctx, vp + MHXX_VIEWPORT_DISPLAY) == 0 &&
+            rd32(ctx, vp + MHXX_VIEWPORT_SCENE_TEXTURE) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// (1.1) What the port's own changes to the top screen's 3D (the widening past the picture rendered, and fov) did to it,
+// as the last projection of the top screen's camera had them: x and y on the picture move toward its middle by these
+// (clip x and y scaled, a perspective's: the same on the screen). The marks the game places over the world without a
+// camera of their own (MHXX_OVER_WORLD) are worked out from the camera's view without them: MhxxOverWorldDraw.
+std::atomic<float> mhxx_view_kx{1.0f}, mhxx_view_ky{1.0f};
+
 std::vector<u32> mhxx_cameras_traced;  // (trace_layout: the cameras whose projection was logged, by vtable)
 
 /// The cameras' getProjMatrix(out, camera) (vtable slot 20): uFestaCamera's (the hunt's uQuestCamera, the village's
@@ -163,8 +182,10 @@ void MhxxProjMatrix(RCtx* ctx, RFunc original) {
         }
     }
     const float rendered = WideRows() ? WideRows() / static_cast<float>(LCD_COLUMNS) : NATIVE_ASPECT;
+    float kx = 1.0f, ky = 1.0f;
     if (options.widescreen > 0.0f && std::fabs(options.widescreen - rendered) > 0.001f) {
         scale_column(0, rendered / options.widescreen);
+        kx = rendered / options.widescreen;
     }
     if (options.fov != 1.0f && ReadF32(ctx, out + 60) == 0.0f) {
         const float m11 = ReadF32(ctx, out + 20);
@@ -174,7 +195,11 @@ void MhxxProjMatrix(RCtx* ctx, RFunc original) {
             const float k = std::tan(fovy * 0.5f) / std::tan(want * 0.5f);
             scale_column(0, k);
             scale_column(1, k);
+            kx *= k, ky *= k;
         }
+    }
+    if (MhxxTopViewCamera(ctx, camera)) {
+        mhxx_view_kx.store(kx, std::memory_order_relaxed), mhxx_view_ky.store(ky, std::memory_order_relaxed);
     }
 }
 
@@ -254,6 +279,9 @@ int MhxxHudDraws(RCtx* ctx, u32 unit, const std::string& path, const s32 (&v)[4]
 void MhxxHudHideGroups(RCtx* ctx, u32 hide, u32 (&was)[32]);
 void MhxxHudShowGroups(RCtx* ctx, u32 hide, const u32 (&was)[32]);
 void MhxxHudFrame();
+void MhxxHudTreeTrace(RCtx* ctx, u32 unit, const std::string& path);
+bool MhxxScopeView(RCtx* ctx, u32 unit, const std::string& path);
+void MhxxOverWorldDraw(RCtx* ctx, RFunc original, u32 unit, const s32 (&v)[4], const std::string& path);
 
 std::vector<OwnerRegion> mhxx_owner_regions;  // (as owner_regions, these games' viewports)
 
@@ -478,8 +506,9 @@ bool MhxxLoadingUp() {
 
 // (fix1208) 2D units the game places over the world by the top screen's camera with no camera of their own (+0x160): the
 // marks over people's heads (the talk's bubble, a quest's mark), the names over the hunters and the Palicoes. The game
-// works their places out from the camera's projection (the wide one, the field of view's too) in the pixels of the
-// viewport's region, the wide picture's: laid out in the console's 400 and moved into the middle with the rest of the 2D,
+// works their places out from the camera's projection (the wide one; not the port's fov nor its widening past the
+// picture rendered, which mhxx_hud.inc's MhxxOverWorldDraw adds) in the pixels of the viewport's region, the wide
+// picture's: laid out in the console's 400 and moved into the middle with the rest of the 2D,
 // they came out beside the person, by the picture's extra width at each side (a player's 20:9: about 60 pixels right,
 // 4-5 players' reports and two threads). Such a unit is drawn in the wide picture, where the game puts it, as the units
 // with a camera of their own. Told by their rGUI's path, the same in the three versions (Generations' with its
@@ -492,7 +521,7 @@ constexpr const char* MHXX_OVER_WORLD[] = {
     // (fix1208, Discord 1580091450060705863: a bowgun's aim, R held: the game puts its crosshair at the middle of the
     // viewport's region, the wide picture's, so in the console's 400 it came out right of the middle by half the extra
     // width, 63 of the console's pixels at 20:9; on the PC, the LBG save at 2000x900: 236 pixels right, in the middle here)
-    "GUI\\01_quest\\hud\\hud6_scope",      // (a bowgun's crosshair while it aims)
+    "GUI\\01_quest\\hud\\hud6_scope",      // (a bowgun's crosshair while it aims; not its scope view, MhxxScopeView)
 };
 
 bool MhxxGuiOverWorld(const std::string& path) {
@@ -541,10 +570,16 @@ void MhxxGuiDraw(RCtx* ctx, RFunc original) {
         LogInfo("picture: GUI unit {:08x} (vtable {:08x}) in the viewport {},{} - {},{}{}{} {}", unit, rd32(ctx, unit),
                 v[0], v[1], v[2], v[3], top ? " (the top screen)" : "", over_world ? " (over the world)" : "", path);
     }
+    if (!path.empty()) MhxxHudTreeTrace(ctx, unit, path);  // (research: mhxx_hud = tree)
     static const bool keep_wide = std::getenv("MHXX_GUI_WIDE") != nullptr;  // (research: the GUI as the game draws it)
-    // (fix1208: the marks and names the game places over the world by the top screen's camera, as the units with a camera)
-    if (!top || over_world || keep_wide || (!path.empty() && MhxxGuiOverWorld(path))) {
+    // (fix1208: the marks and names the game places over the world by the top screen's camera, as the units with a camera;
+    // 1.1: not a bowgun's scope view, MhxxScopeView, which is laid out in the console's 400 as the rest of the 2D)
+    if (!top || over_world || keep_wide) {
         original(ctx);
+        return;
+    }
+    if (!path.empty() && MhxxGuiOverWorld(path) && !MhxxScopeView(ctx, unit, path)) {
+        MhxxOverWorldDraw(ctx, original, unit, v, path);  // (1.1: with the port's widening and fov, mhxx_hud.inc)
         return;
     }
     MhxxGuiPass pass;

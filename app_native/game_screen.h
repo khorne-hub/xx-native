@@ -43,6 +43,9 @@ SDL_FRect game_screen_part();
 bool game_screen_band();
 // Whether the touch screen is over the main one now (or coming): the mouse is let free for it meanwhile (controls.cpp)
 bool game_screen_shown();
+// (v12) Whether the touch screen over the main one is the quest counter's card above the NPC's talk (place 4): the
+// talk box is the main screen's lowest 31 %, which nothing of the app's may cover (touch.cpp's Confirm and Back plates)
+bool game_screen_talk();
 // (the game draws the menu on the top screen itself: GameState touch_menu_top, mh3n mh3u_onescreen.cpp) Where a finger
 // works that menu as the touch screen (`rect`, window pixels; the main screen at `top`): the touch screen's 320 x 240
 // where the game draws it, for the menus only a finger works (GameState touch_menu_taps: a quest's Item Pouch and Combo

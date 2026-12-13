@@ -62,6 +62,8 @@ Talk with other players and ask for help in the community's [Discord](https://di
   cores and raises the clocks sooner, and the phone build goes one heat step further and pauses with the battery at
   52 °C instead of 47 °C. On a phone without a fan it can get too hot and drain the battery faster: at your own risk
 - **FPS counter size:** Small, Medium (by default) or Large
+- **Heat limit: No limit** (1.2; gear, **Graphics & Audio**, and on the builder's screen), besides **Normal** and **High
+  (fan)**, with its warning in red: the device can get very hot and use much more battery. At your own risk
 
 ### Touch controls
 
@@ -103,6 +105,20 @@ Talk with other players and ask for help in the community's [Discord](https://di
 - **Confirm and Back in menus** (gear, **Controls**, **Buttons on the screen**, on by default): with a menu of the game's
   open and the touch screen hidden, two plates, **Back (B)** and **Confirm (A)**, where the screen has no such
   buttons
+- **Item wheel** (1.2; gear, **Controls**, **Buttons on the screen**, **Item wheel**, off by default): the pouch as a
+  ring of 8 slots, each item always in the same direction, with the game's own icons, names and counts. Its button
+  (held and slid to an item, or tapped and an item tapped), a long press on the item bar, a key on PC (G, with the
+  mouse) or a controller button you choose (with the right stick) opens it. **Use the item picked on the wheel** (off
+  by default) uses it at once
+- **Control profiles from another port** (1.2; a profile's page, **Import from another game**): a profile of the MHGU,
+  MHXX, MH4U or MH3U port on this device (`Documents/<game>/profiles`, the khorne-ports folder, or a .zip their
+  **Export** made) comes into this one, and the controls this game hasn't are listed. Each port keeps a copy of its
+  profiles in `Documents/<game>/profiles` for the others
+- **The locked run goes on** (1.2) after a menu you open and close: the stick's sprint lock and the auto-run button
+  take the run up again as the menu closes; while the menu is open, the stick moves its cursor
+- **Hunter Arts buttons with a ring** (1.2): a ring round each button fills with the art's gauge; until it is full the
+  button is faded and does nothing, and green the art is ready. **Hunter Arts with a controller** (gear, **Controls**,
+  off by default) keeps them and their rings on the main screen while a controller hides the touch controls
 
 ### Controllers and keyboard
 
@@ -151,6 +167,12 @@ Talk with other players and ask for help in the community's [Discord](https://di
 - **Screenshots**, **Verify game files**, an error screen with **Share log**, the game waits while the settings are open
   (playing alone) and while the app is out of sight, a home screen shortcut, and a notice when a new version is out
 - **The game's code built on the phone**, with no PC
+- **khorne-ports** (1.2; gear, **System**, **Your game**, **Save folder**, **Use khorne-ports (sync)**; Android and
+  PC): one folder for the saves of every port, `khorne-ports/MHXX`, for a sync app to carry between your PCs and phones.
+  Your save is copied and checked first, with a backup; if the folder already has another save, both are shown and you
+  choose; when another port already uses it, the start offers it. **Sync between devices** explains it step by step
+- **The update from the app** (1.2, only the official app and the official PC version): see
+  [Update to a new version](#update-to-a-new-version)
 
 What isn't there yet: amiibo figures.
 
@@ -251,6 +273,14 @@ app's own folder (an uninstall deletes that one), the app copies it to `backups`
 to it, to the app's `save_backups`). The last 5 of each kind are kept.
 
 ## Update to a new version
+
+From 1.2 the official app updates itself: when a new version is out, it shows it at the start with its size and
+**See changes**, and **Update** downloads it from this page's Releases, checks it and installs it (gear, **System**,
+**Check now** looks at once). Android asks you to confirm the install, and the first time to let the app install apps
+("Allow from this source", or "Trust this source" on some phones). If Play Protect asks about the app, tap **More
+details**, then **Install without scanning** (or **Install anyway**, depending on the phone), or **Scan app** if you
+prefer; if it stopped the install, **Try again** on the app's screen asks again without downloading anything. Before
+installing, your save is copied to the backups folder. By hand:
 
 Download the new APK from [Releases](../../releases/latest) and open it: it installs over the app you have. Your saves,
 settings, layout and game folder stay. If the app then says the library is from another version, build it again (gear,
@@ -377,6 +407,13 @@ MHGU phone in a PC's MHXX hub, through a server and on the same Wi-Fi; an MHXX p
   session, before you join or host a room or a hub, it names the mods and cheats you have on, since the other hunters
   see what they change: **Turn off the cheats and go on**, **Go on with them** or **Cancel**; with **Play with MHGU players** it comes before the hub server is asked. It never stops you
   from playing online
+- **Public rooms and hubs** (1.2): every room and hub of this game, not only 40, with **Search** (part of a room's name
+  or of its host's), **Show** (with a free place, without a password) and pages of 10 (**<** and **>**, or left and
+  right on a controller). The public rooms come from a community lobby, `http://88.198.47.46:5000`, run by players
+  (not by this project): only this game's are listed, of the version you play
+- **Chat with MHGU players** (1.2): in a crossplay hub, with **Room chat** on, the **Room** tab talks to everyone in
+  the hub, the MHGU players too (their **Hub** tab). The host passes the lines on: with a host on 1.1 or older they
+  don't get through
 
 ## If something goes wrong
 
@@ -431,6 +468,10 @@ Everything the app has (above), with the PC's own:
   GPU, a hotter PC), the **Vignette**, the **FPS counter size**, **Weapon tree: show what's ahead**, the question about
   mods, **Invite to this room**, and button picture sets by name (several files at once). The heat limit, the save's
   backups and the visible folder are Android's
+- **1.2 on PC too:** the **Item wheel** (G and the mouse), **Import from another game** for control profiles,
+  **Use khorne-ports (sync)** in **Save folder** (Google Drive for desktop's My Drive, OneDrive, Dropbox or a folder you
+  choose), the public rooms' and hubs' search and pages, and the update from the game (**F1**, **System**, **Check
+  now**): see [the PC's update](#update-or-uninstall-the-pc-version)
 
 ### What you need on PC
 
@@ -529,6 +570,11 @@ overwritten without asking: the save that doesn't go on is kept in `%APPDATA%\MH
 | Your game, the game code, mods and HD packs | Your game folder: `mhxx_<version>.dll` and `.id`, `mods`, `textures` |
 
 ### Update or uninstall the PC version
+
+From 1.2 the PC version updates itself too: the new version's card at the start, or **F1**, **System**, **Check now**.
+**Update** downloads its zip from this page's Releases and checks its SHA-256; then the game closes, `MHXX-updater.exe`
+puts the new files in (never your saves, settings, mods or game code; if anything fails, everything is put back) and
+the game opens again. By hand:
 
 **Update:** unzip the new version into a new folder and open its `MHXX.exe`. Your saves are in `%APPDATA%\MHXX` and are
 found by themselves. If it says the game code is from another version, press **Build the game code on this PC**.
@@ -643,8 +689,12 @@ The PC version is the zip `MHXX-PC-<version>.zip`, with its SHA-256 beside it in
 yours, in a Command Prompt: `certutil -hashfile MHXX-PC-<version>.zip SHA256`, and compare it with that file.
 
 The app also tells you when a new version is out. At most once a day it asks GitHub for this repository's latest release
-(nothing else is sent, not even the phone's model), and at the next start it offers to open the release page. It never
-downloads or installs anything by itself. Gear, **System**, **Check for updates** turns it off.
+(nothing else is sent, not even the phone's model), and at the next start it tells you. It never downloads or installs
+anything without you. Gear, **System**, **Check for updates** turns it off. From 1.2 the official app, and only it (signed
+with this key), updates itself: the APK comes only from this repository's Releases, and before installing it checks the
+APK's SHA-256 against the release's, its certificate (the fingerprint above), that it is this same app and that it is
+newer. A copy signed with another key keeps the notice that opens the release page. The official PC version does the
+same with its zip's SHA-256, and `MHXX-updater.exe` puts the new files in.
 
 ## License
 

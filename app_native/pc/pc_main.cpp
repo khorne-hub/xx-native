@@ -1079,6 +1079,12 @@ bool pc_action(const char* method) {
         SDL_PushEvent(&e);
         return true;
     }
+    if (m == "updateNow") {  // (1.2: F1, System, Check now, Close and update: the update goes in as the program ends)
+        SDL_Event e{};
+        e.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&e);
+        return true;
+    }
     return pc_files_action(m);  // (the log, the saves, mods and cheats, DLC, licenses: pc_files.cpp)
 }
 
@@ -1116,6 +1122,13 @@ int main(int argc, char* argv[]) {
     }
     const bool es = settings_spanish();
     pc_updates_check(g_paths.home);  // (GitHub's latest release, at most once a day: pc_updates.cpp)
+    pc_update_after(es);  // (1.2: what the last in-app update did, once)
+    // (a newer release, at most once a day; 1.2: installed now by the helper, before the game folder: a new version may
+    // need its game code made again)
+    if (pc_update_notice(es)) {
+        SDL_Quit();
+        return 0;
+    }
 
     // the game folder: the one chosen before, a folder given on the command line, or the game folder screen's
     bool choose = false, builder = false;
@@ -1157,7 +1170,6 @@ int main(int argc, char* argv[]) {
         if (Env("MH4U_TEST_ANSWER").empty())
             pc_message_screen(title, text, {}, {es ? "Entendido" : "OK"}, es, shot.empty() ? nullptr : shot.c_str());
     }
-    pc_update_notice(es);  // (a newer release, at most once a day)
     SetEnv("MH4N_SAVE_BACKUPS", g_paths.backups);  // (the runtime's own backups there too: DLC in every save)
     const std::string game = g_paths.game_files, user = g_paths.user, code = game_folder.library;
     Logf("game folder %s: game %s, update %s, version %s, code library %s (%s)", game_folder.folder.c_str(),
@@ -1736,6 +1748,7 @@ int main(int argc, char* argv[]) {
                                 !town_large && !bottom_shown;
         game_large_last = game_large;
         touch_set_bottom_menu(game_large);  // (the layout editor: that's not the touch screen's corner, as on Android)
+        touch_set_bottom_game(game_large);  // (v12: the Confirm and Back plates over it)
         touch_set_bottom_soft(game_large && game_screen_band());  // (the question band: the controls keep theirs)
         // (the renderer draws the touch screen as soon as the game has a menu on it, before the fade shows it: a hidden
         // touch screen isn't drawn, and its first frames after its draws come back are still the main screen's)
@@ -2182,6 +2195,8 @@ int main(int argc, char* argv[]) {
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();
+    // (1.2: an update downloaded and checked goes in now, and the helper opens the program again)
+    if (g_game_status.load() == 0 && pc_update_at_exit()) return 0;
     if (g_restart) Relaunch(g_restart_arg);
     return g_game_status.load();
 }

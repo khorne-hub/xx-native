@@ -70,6 +70,11 @@ public class GameActivity extends SDLActivity {
             return;
         }
         Diag.install(this);  // (1.0.1: the versions seen, a Java crash's stack for Share log)
+        try {  // (1.2: the settings' Check now only in the official app, the one that can update itself: Updater)
+            if (Updater.official(this)) android.system.Os.setenv("MH_UPDATER", "1", true);
+        } catch (Exception e) {
+            Log.w(TAG, "updater: " + e);
+        }
         getExternalFilesDir(null);  // (makes the folder, so the native side and adb can find it)
         if (!entered) AppHome.ensure(this);  // (a test run started with adb: the app's folder checked, as the entry does)
         SaveFolder.applyPending(this);  // (Settings -> Save folder, before the game reads the save: done by the gate already)
@@ -105,12 +110,27 @@ public class GameActivity extends SDLActivity {
     protected void onStart() {
         super.onStart();
         if (second != null) second.setStarted(true);
+        // (1.2) back from the background: this device's mark in the save folder again, with a word when another device saved
+        // or opened the save meanwhile (onStop took it out: a phone closed from there leaves none)
+        SaveFolder.IO.execute(() -> {
+            int what = SaveFolder.back(this);
+            if (what != SaveFolder.BACK_FINE) runOnUiThread(() -> { backPending = what; if (hasWindowFocus()) backShow(); });
+        });
         stopped(false);
+    }
+
+    // (1.2) what SaveFolder.back found, shown once this window has the focus
+    private int backPending;
+    private void backShow() {
+        int what = backPending;
+        backPending = 0;
+        if (what != 0) SaveFolderActivity.backNotice(this, what);
     }
 
     @Override
     protected void onStop() {
         if (second != null) second.setStarted(false);
+        SaveFolder.IO.execute(() -> SaveFolder.away(this));  // (1.2: the save as it is, the mark out)
         stopped(true);
         super.onStop();
     }
@@ -212,6 +232,7 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onPause() {
         barsHandler.removeCallbacks(barsCheck);
+        SaveFolder.IO.execute(() -> SaveFolder.remember(this));  // (1.2: the save as this device leaves it)
         super.onPause();
     }
 
@@ -220,6 +241,7 @@ public class GameActivity extends SDLActivity {
         super.onWindowFocusChanged(hasFocus);
         // (the notification shade, a dialog of the system's, a call's screen: back from it, the bars hidden again)
         if (hasFocus) barsHandler.postDelayed(() -> hideBarsIfShown("the focus back"), 300);
+        if (hasFocus) backShow();  // (1.2: a word kept for the window's focus: the game's window may be made again on its way back)
     }
 
     // ---- (fix1208) the system bars hidden again after a notification
@@ -466,6 +488,17 @@ public class GameActivity extends SDLActivity {
     public static void showShortcut() {
         SDLActivity activity = mSingleton;
         if (activity != null) activity.startActivity(new Intent(activity, ShortcutActivity.class));
+    }
+
+    /**
+     * (1.2) Settings -> System -> Check now (only shown in the official app: MH_UPDATER, onCreate): UpdateActivity asks
+     * GitHub now, over the game.
+     */
+    public static void showUpdater() {
+        SDLActivity activity = mSingleton;
+        if (activity != null)
+            activity.startActivity(new Intent(activity, UpdateActivity.class).putExtra(UpdateActivity.EXTRA_MODE, "manual")
+                                                                             .putExtra(UpdateActivity.EXTRA_IN_GAME, true));
     }
 
     /** Settings -> Save folder. */

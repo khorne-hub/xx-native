@@ -53,6 +53,9 @@ void SetMh3u(bool on);
 /// `spanish_patch`: XX v1.4 with the community Spanish patch (its code's size), whose texts write accents as signs.
 void SetXx(int version, bool spanish_patch = false);
 bool IsXx();
+/// (1.2, the item wheel) MHXX, Generations: the items' names in the game's `language` (LoadXx's), from the tables read
+/// with `read`, as the game shows them (the Spanish patch's signs made letters); empty when not found.
+std::vector<std::string> XxItemNames(bool (*read)(const std::string& path, std::vector<std::uint8_t>* out), int language);
 /// MHXX's and Generations' tables from the game's RomFS: `read` gives the bytes of a file of it ("table/
 /// weapon00BaseData.w00d"; Generations' also inside its arcs: the platform's reader knows where), false when it has none.
 /// Every class's, with the weapons' and items' names in the game's `language` (MHXX's own texts: any), once a language;

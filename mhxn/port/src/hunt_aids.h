@@ -67,6 +67,8 @@ std::vector<Health> Healths();
 /// 4 ger, 5 ita, ...), as sGameControl keeps it (+0x11, the byte the game makes its <language>\... paths with,
 /// 0x002ffeb4). -1 while unknown. Safe from any thread.
 int GameLanguage();
+/// (1.2, the item wheel) The same, read now whatever the options (ReadPlace's): on the emulation thread, once a frame.
+int LanguageNow(RCtx* ctx);
 
 /// The options (mh4u.ini, the app's menu, the runner's --set): monsters_on_map, damage_numbers, monster_health_bar,
 /// damage_number_burst (1.0.2: the app's Burst style; on/off, off unless set) and hunt_trace (tests: a line a second with each large monster's place, health and paint,

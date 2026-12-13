@@ -9,7 +9,7 @@
 //   code=<the game's code library, built on the player's PC>
 //   user=<the user folder: saves, extdata, mh4u.ini>
 // save_folder.txt beside it (Settings -> Save folder, SaveFolder.java): the folder that holds the save's sdmc/, given to
-// the runtime as --saves; there .mhxx-in-use says the save is open here (kept fresh, removed at a clean exit). Only
+// the runtime as --saves; there .mhxx-in-use says the save is open here (kept fresh, closed at a clean exit). Only
 // with the app's own user folder: a test run's launch.txt with a user folder of its own never plays with that save.
 // The library is copied into the app's internal storage first: Android runs no code from shared storage.
 #include <filesystem>
@@ -428,27 +428,48 @@ std::string FirstLine(const std::string& path) {
 
 // The save folder's in-use mark (SaveFolder.java's MARKER): this device has the game open with that save. Written at
 // the start (by the start gate, SaveFolder.started, and here at the first tick: every start marks it, whatever opened the
-// game), again every 5 minutes, removed at a clean exit; another device's start warns while it is younger than 15.
+// game), again every 5 minutes, closed (closed=) at a clean exit; another device's start warns while it is younger than 15.
 // This app's own name, the same as the Java side's (it read another name than this wrote: the warning never came, or
 // came from a mark left behind); the other ports' apps mark a folder they share with theirs, never with this one.
 struct SaveFolderMark {
     static constexpr const char* kName = "/.mhxx-in-use";
+    static const char* MarkName() { return kName; }
+    static constexpr const char* kFile = "/mhxx-in-use.txt";  // (1.2: the same, visible: Autosync's default leaves hidden files out)
     std::string folder, id, name;
     u64 next_ms = 0;
     void Write() {
         if (folder.empty() || id.empty()) return;
-        std::ofstream out(folder + kName, std::ios::trunc);
-        out << "id=" << id << "\nname=" << name << "\ntime=" << static_cast<long long>(std::time(nullptr)) << "\n";
+        for (const char* n : {kFile, kName}) {
+            std::ofstream out(folder + n, std::ios::trunc);
+            out << "id=" << id << "\nname=" << name << "\ntime=" << static_cast<long long>(std::time(nullptr)) << "\n";
+        }
     }
+    // (1.2) closed= (as new as its time= or newer): the mark rewritten at a clean exit (Remove) or for the background
+    // (SaveFolder.unmark): nobody has the game open there; an open mark is there and not closed
+    static bool Closed(std::map<std::string, std::string> m) {
+        const long long c = std::atoll(m["closed"].c_str());
+        return c > 0 && c >= std::atoll(m["time"].c_str());
+    }
+    bool Open(const char* n) const { return FileExists(folder + n) && !Closed(ReadKeyValues(folder + n)); }
     void Tick(u64 now_ms) {
         if (folder.empty() || (next_ms != 0 && now_ms < next_ms)) return;
-        Write();
+        // (1.2) renewed only while it is there: in the background the app takes it out (SaveFolder.away), so a phone
+        // closed from there leaves none, and puts it back when the game is back (SaveFolder.back)
+        if (next_ms == 0 || Open(kFile) || Open(MarkName())) Write();
         next_ms = now_ms + 5 * 60 * 1000;
     }
     void Remove() {
         if (folder.empty() || id.empty()) return;
-        auto kv = ReadKeyValues(folder + kName);
-        if (kv["id"] == id) std::remove((folder + kName).c_str());
+        // (1.2) the visible one rewritten with closed=, not taken out: a sync app (Autosync) uploads a change at once
+        // but a removal only at its next run, and meanwhile the other devices read the old mark as open; 1.1's taken out
+        const std::string v = folder + kFile, h = folder + kName;
+        auto m = ReadKeyValues(v);
+        if (m["id"] == id && !Closed(m)) {
+            const long long now = static_cast<long long>(std::time(nullptr));
+            std::ofstream out(v, std::ios::trunc);
+            out << "id=" << id << "\nname=" << name << "\ntime=" << now << "\nclosed=" << now << "\n";
+        }
+        if (ReadKeyValues(h)["id"] == id) std::remove(h.c_str());
     }
 };
 
@@ -696,6 +717,12 @@ int main(int argc, char* argv[]) {
         mark = SaveFolderMark{save_folder, device["id"], device["name"]};
         Logf("the save folder: %s%s", save_folder.c_str(), FileExists(save_folder + "/sdmc") ? "" : " (its sdmc folder is not there now)");
     }
+    // (1.2) a notice the start gate left for the game's first pictures (SaveFolder.inGame: the save came from another device)
+    if (auto notice = ReadKeyValues(ext + "/start_notice.txt"); !notice["en"].empty()) {
+        std::remove((ext + "/start_notice.txt").c_str());
+        Logf("start notice: %s", notice["en"].c_str());
+        settings_panel_notice(notice["en"], notice["es"].empty() ? notice["en"] : notice["es"], 8);
+    }
     // settings=<folder>: the app's own options (mh4u-app.ini) of this run, a test run's (the player's are in the external
     // files folder)
     app_settings_init(launch.count("settings") ? launch["settings"] : ext);
@@ -937,7 +964,7 @@ int main(int argc, char* argv[]) {
         ApplyFsr1();  // (1.0.2: FSR 1 on the top screen, off as it comes)
         shared_screens_set_fast_top(app_setting_bool("Graphics", "FastTopScreen", false));  // (1.0.2: off as it comes)
         vignette_set(app_setting_int("Colour", "Vignette", 0));  // (v11: off as it comes, vignette.h)
-        perf_hint_set_high_heat(app_heat_high());  // (v11: the Heat limit, normal as it comes)
+        perf_hint_set_heat_limit(app_heat_limit());  // (v11, 1.2: the Heat limit, normal as it comes)
     }
 
     std::string problem;
@@ -1522,6 +1549,7 @@ int main(int argc, char* argv[]) {
                                 !town_large && !bottom_shown && !second_active;
         game_large_last = game_large;
         touch_set_bottom_menu(game_large);
+        touch_set_bottom_game(game_large);  // (v12: the Confirm and Back plates over it)
         touch_set_bottom_soft(game_large && game_screen_band());  // (the question band: the controls keep theirs)
         // (the renderer draws the touch screen as soon as the game has a menu on it, before the fade shows it: a hidden
         // touch screen's first frames after its draws come back are still the main screen's, docs: the quick items' T51)
@@ -1539,7 +1567,7 @@ int main(int argc, char* argv[]) {
             ApplyFsr1();
             shared_screens_set_fast_top(app_setting_bool("Graphics", "FastTopScreen", false));
             vignette_set(app_setting_int("Colour", "Vignette", 0));  // (v11: off as it comes, vignette.h)
-            perf_hint_set_high_heat(app_heat_high());  // (v11: the Heat limit, normal as it comes)
+            perf_hint_set_heat_limit(app_heat_limit());  // (v11, 1.2: the Heat limit, normal as it comes)
         }
         {  // (the cutout's sides again now and then: the window's insets come after its first frames)
             static Uint64 cut_next = 0;

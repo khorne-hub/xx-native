@@ -186,6 +186,23 @@ public class LogShareActivity extends Activity {
                     15, Look.GOLD, false), gap);
         }
 
+        // (v12) Cheats were on: one made for another version of the game writes where this one keeps something else, and
+        // the game can close at its very start, before its settings can open to turn the cheat off (Discord
+        // 1581383004725452850: "All Item Box Items x99 (Game Version 1.0 Rom)" with MH4U USA 1.3.0, a bad guest memory
+        // access at every start). Said here, with a button that turns them all off (below)
+        final int cheatsOn = crash ? cheatsOn() : 0;
+        if (cheatsOn > 0) {
+            box.addView(text(es ? (cheatsOn == 1 ? "Había un truco encendido" : "Había " + cheatsOn + " trucos encendidos")
+                                  + ". Un truco hecho para otra versión del juego puede cerrarlo, a veces apenas empieza. "
+                                  + "Apágalos y vuelve a abrir el juego; después enciéndelos de a uno en Mods y trucos para "
+                                  + "saber cuál fue."
+                                : (cheatsOn == 1 ? "A cheat was on" : cheatsOn + " cheats were on")
+                                  + ". A cheat made for another version of the game can close it, sometimes as soon as it "
+                                  + "starts. Turn them off and open the game again; then turn them on one at a time in Mods & "
+                                  + "Cheats to find which one it was.",
+                    15, Look.GOLD, false), gap);
+        }
+
         // the way back first, alone on its row; then Share log and Close, side by side: nothing wider than the box
         // (three in one row came out wider than it and were cut on both sides: 4u-native #23)
         LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
@@ -217,9 +234,19 @@ public class LogShareActivity extends Activity {
             if (box.getChildAt(box.getChildCount() - 1) instanceof Button) next.setMargins(dp(8), dp(10), dp(8), 0);
             box.addView(build, next);
         }
+        if (cheatsOn > 0) {  // (v12, above)
+            Button cheats = button(es ? "Apagar los trucos y volver a abrir" : "Turn the cheats off and start again", true);
+            cheats.setOnClickListener(v -> {
+                if (cheatsOff()) startGame();
+                else finish();
+            });
+            LinearLayout.LayoutParams next = new LinearLayout.LayoutParams(first);
+            if (box.getChildAt(box.getChildCount() - 1) instanceof Button) next.setMargins(dp(8), dp(10), dp(8), 0);
+            box.addView(cheats, next);
+        }
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER);
-        row.setPadding(0, dp(library || codeMod ? 10 : 18), 0, 0);
+        row.setPadding(0, dp(library || codeMod || cheatsOn > 0 ? 10 : 18), 0, 0);
         Button share = button(es ? "Compartir registro" : "Share log", !(library || codeMod));
         share.setOnClickListener(v -> share());
         shareButton = share;
@@ -259,6 +286,55 @@ public class LogShareActivity extends Activity {
         } catch (IOException ignored) {
         }
         return new File(user, "load/mods");
+    }
+
+    /** (v12) The cheats files of the user folder the game ran with: its cheats/*.txt (the mods' folder is user/load/mods). */
+    private File[] cheatFiles() {
+        File[] files = new File(modsDir().getParentFile().getParentFile(), "cheats").listFiles((d, n) -> n.endsWith(".txt"));
+        return files != null ? files : new File[0];
+    }
+
+    /** (v12) How many cheats are on: a `*citra_enabled` line each (mh4n's GatewayCheat, Azahar's format). */
+    private int cheatsOn() {
+        int n = 0;
+        for (File f : cheatFiles()) {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+                for (String l; (l = r.readLine()) != null; )
+                    if (l.trim().equals("*citra_enabled")) n++;
+            } catch (IOException ignored) {
+            }
+        }
+        return n;
+    }
+
+    /** (v12) Every cheat turned off: the `*citra_enabled` lines taken out of their files, the rest of them as it was. */
+    private boolean cheatsOff() {
+        boolean ok = true;
+        int n = 0;
+        for (File f : cheatFiles()) {
+            StringBuilder text = new StringBuilder();
+            int here = 0;
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8))) {
+                for (String l; (l = r.readLine()) != null; ) {
+                    if (l.trim().equals("*citra_enabled")) here++;
+                    else text.append(l).append('\n');
+                }
+            } catch (IOException e) {
+                Log.e(TAG, "cheats: " + e);
+                ok = false;
+                continue;
+            }
+            if (here == 0) continue;
+            try (OutputStream out = new FileOutputStream(f)) {
+                out.write(text.toString().getBytes(StandardCharsets.UTF_8));
+                n += here;
+            } catch (IOException e) {
+                Log.e(TAG, "cheats: " + e);
+                ok = false;
+            }
+        }
+        Log.i(TAG, "cheats: " + n + " turned off");
+        return ok && n > 0;
     }
 
     /** The last line of the end of this session's log that holds `what` (its text from there on), or null. */

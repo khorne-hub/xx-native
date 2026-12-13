@@ -2,6 +2,79 @@
 
 [Español más abajo](#español)
 
+## 1.2
+
+Install over 1.1. **No need to build the game code again.**
+
+1.2 brings the item wheel, the update from inside the app, khorne-ports for your saves, the public rooms' search and the
+fixes for what you reported in #mh-bug-reports after 1.1. The code library is the same as 1.0.2.6's to 1.1's. On a
+phone, install it over the app you have: your save, your settings, your control profiles and your library stay as they
+are. On PC, unzip `MHXX-PC-1.2.zip` over your MHXX folder: the game code you built still works, for each of the four
+versions, and your saves stay in `%APPDATA%\MHXX`. This one still goes in by hand; from 1.2 on, the official app and the
+official PC version can update themselves.
+
+
+### New: controls
+
+- **Item wheel** (gear, **Controls**, **Buttons on the screen**, **Item wheel**, off as it comes): the pouch as a ring
+  of 8 slots, each item always in the same direction, with the game's own icons, names and counts. Open it with its
+  button (held and slid to an item, or tapped and an item tapped), a long press on the item bar, a key on PC (G, with
+  the mouse) or a controller button you choose (with the right stick). **Use the item picked on the wheel** (off as it
+  comes) uses it at once.
+- **Hunter Arts buttons, round with a ring:** a ring round each button fills with the art's gauge; until it is full the
+  button is faded and does nothing, and when the art is ready the ring turns green and a tap uses it. With a controller
+  (**Hunter Arts with a controller**, off as it comes), the buttons and their rings stay on the main screen while the touch controls
+  hide, so you see when an art is full.
+- **Control profiles from another port** (gear, **Controls**, **Control profiles**, a profile, **Import from another
+  game**): a profile of the MHGU, MH4U or MH3U port found on this device (`Documents/<game>/profiles`, the khorne-ports
+  folder, or a .zip their **Export** made) comes into this one; the controls this game hasn't are listed. Each port
+  keeps a copy of its profiles in `Documents/<game>/profiles` for the others.
+- **The locked run goes on** after a menu you open and close (touch controls): the stick's sprint lock and the auto-run
+  button take the run up again as the menu closes. While the menu is open, the stick moves its cursor.
+- **Camera speed** (gear, **Controls**): its help says how far a drag turns, about 90° for a drag the screen's height at
+  1.00x, the same in the four ports, up to 5.00x.
+
+### New: the update, your saves, online
+
+- **Update from the app** (only the official app, Android and PC): when a new version is out, the app shows it at the
+  start with its size and **See changes**; **Update** downloads it from this project's Releases, checks its SHA-256 and
+  that it is signed with the official key, copies your save to the backups and installs it (gear, **System**, **Check
+  now** looks at once). Android asks you to confirm, and the first time to let the app install apps. If Play Protect
+  asks, tap **More details**, then **Install without scanning** (or **Install anyway**, depending on the phone), or
+  **Scan app** if you prefer; if it stopped the install, **Try again** on the app's screen asks again without
+  downloading anything. On PC (**F1**, **System**, **Check now**) the zip is checked, the game closes,
+  `MHXX-updater.exe` puts the new files in (never your saves, settings, mods or game code; if anything fails, everything
+  is put back) and the game opens again. A copy signed with another key keeps the notice that opens the release page.
+- **khorne-ports** (gear, **System**, **Your game**, **Save folder**, **Use khorne-ports (sync)**; Android and PC): one
+  folder for the saves of every port, `khorne-ports/MHXX`, for a sync app to carry between your PCs and phones. Your
+  save is copied and checked first, with a backup. If the folder already has another save, both are shown and you
+  choose. When another port already uses khorne-ports, the start offers it. **Sync between devices** explains the rest.
+- **Public rooms and hubs** (gear, **Multiplayer**, **Join a room** / **Join a hub**): every room of this game, not
+  only 40, with **Search** (part of a room's name or of its host's), **Show** (with a free place, without a password)
+  and pages of 10. Only this game's rooms are listed.
+- **Chat with MHGU players** in a crossplay hub: with **Room chat** on, the **Room** tab's lines go both ways (both on
+  1.2; a host on 1.1 or older doesn't pass them on).
+- **Heat limit: No limit** (gear, **Graphics & Audio**, and the builder's screen), besides Normal and High (fan), with
+  its warning in red: the device can get very hot and use much more battery. At your own risk.
+
+### Fixed
+
+- **A combined A+X+R button while running** did X and A first and R a moment later: now all three together, as with R
+  held.
+- **The game closed at every start after a cheat was turned on** (one made for another version of the game): the error
+  screen says a cheat was on and offers **Turn off the cheats and open again**.
+- **Garbled textures in the town after a quest** (colour noise on the ground and the walls, a magenta sky): a picture
+  the game drew at the quest's end could be written back over the town's textures, loaded in the same
+  place. To be confirmed by the players who saw it.
+- **Confirm and Back plates:** a quick tap is no longer lost. In single-screen mode they also show where the touch
+  screen comes over the game for a menu (character select, the title), and at the quest counter's card, never over the
+  talk box.
+- **Single-screen mode, the Palico Scout's Scouting Conditions:** the touch screen came over the Felynes you choose
+  among; now both screens are shown whole there. To be confirmed by the players.
+- **Crossplay with MHGU, the names** (a hub's or a player's): a letter with an accent, ñ, ¡ or ¿ came out as '?' (XX's
+  font has none of them: now the nearest plain letter), and Japanese came out as '?' too (now whole).
+- **Chat lines in Japanese** showed boxes: the system's Japanese font is added when a line needs it.
+
 ## 1.1
 
 Install over 1.0.2.7. **No need to build the game code again.**
@@ -279,6 +352,82 @@ phone about an hour with 8 GB of memory, over two hours with 4 GB; on a PC 15 to
 ---
 
 ## Español
+
+## 1.2
+
+Se instala encima de la 1.1. **No hace falta volver a crear el código del juego.**
+
+La 1.2 trae la rueda de objetos, la actualización desde la app, khorne-ports para tus partidas, la búsqueda en las salas
+públicas y los arreglos de lo que reportaron en #mh-bug-reports después de la 1.1. La librería de código es la misma de
+la 1.0.2.6 a la 1.1. En el teléfono, instálala encima de la app que tienes: tu partida, tus ajustes, tus perfiles de
+controles y tu librería quedan como están. En PC, descomprime `MHXX-PC-1.2.zip` encima de tu carpeta del MHXX: el código
+del juego que creaste sigue sirviendo, para cada una de las cuatro versiones, y tus partidas quedan en `%APPDATA%\MHXX`.
+Esta todavía se instala a mano; desde la 1.2, la app oficial y la versión de PC oficial se pueden actualizar solas.
+
+
+### Nuevo: controles
+
+- **Rueda de objetos** (engranaje, **Controles**, **Botones en la pantalla**, **Rueda de objetos**, viene apagada): la
+  bolsa como un anillo de 8 lugares, cada objeto siempre en la misma dirección, con los íconos, nombres y cantidades del
+  juego. Se abre con su botón (mantener y deslizar hasta un objeto, o tocar y tocar un objeto), con una pulsación larga
+  en la barra de objetos, con una tecla en PC (G, con el ratón) o con un botón del mando que elijas (con la palanca
+  derecha). **Usar el objeto elegido en la rueda** (viene apagado) lo usa en el acto.
+- **Botones de Artes de caza, redondos y con anillo:** un anillo alrededor de cada botón se llena con el medidor del Arte;
+  hasta que se llena el botón está atenuado y no hace nada, y cuando el Arte está lista el anillo se pone verde y un
+  toque la usa. Con mando (**Artes de Caza con mando**, viene apagado), los botones y sus anillos quedan en la pantalla principal
+  aunque se oculten los controles táctiles, así ves cuándo un Arte está llena.
+- **Perfiles de controles de otro port** (engranaje, **Controles**, **Perfiles de controles**, un perfil, **Importar de
+  otro juego**): un perfil del port de MHGU, MH4U o MH3U que esté en este equipo (`Documents/<juego>/profiles`, la
+  carpeta de khorne-ports, o un .zip que hizo su **Exportar**) pasa a este; se listan los controles que este juego no
+  tiene. Cada port deja una copia de sus perfiles en `Documents/<juego>/profiles` para los otros.
+- **La carrera trabada sigue** después de abrir y cerrar un menú (controles táctiles): la carrera trabada de la palanca y
+  el botón de correr solo la retoman al cerrarse el menú. Con el menú abierto, la palanca mueve su cursor.
+- **Velocidad de la cámara** (engranaje, **Controles**): su ayuda dice cuánto gira un arrastre, unos 90° por un arrastre
+  del alto de la pantalla con 1,00x, igual en los cuatro ports, hasta 5,00x.
+
+### Nuevo: la actualización, tus partidas, en línea
+
+- **Actualizar desde la app** (solo la app oficial, Android y PC): cuando sale una versión nueva, la app la muestra al
+  arrancar con su tamaño y **Ver cambios**; **Actualizar** la descarga de Releases de este proyecto, comprueba su
+  SHA-256 y que esté firmada con la clave oficial, copia tu partida a las copias de respaldo y la instala (engranaje,
+  **Sistema**, **Buscar ahora** busca en el acto). Android te pide confirmar, y la primera vez que dejes a la app
+  instalar apps. Si Play Protect pregunta, toca **Más detalles** y después **Instalar sin analizar** (o **Instalar de
+  todos modos**, según el teléfono), o **Analizar app** si lo prefieres; si frenó la instalación, **Reintentar** en la
+  pantalla de la app vuelve a preguntar sin descargar nada. En PC (**F1**, **Sistema**, **Buscar ahora**) se comprueba el
+  zip, el juego se cierra, `MHXX-updater.exe` pone los archivos nuevos (nunca tus partidas, ajustes, mods ni el código
+  del juego; si algo falla, todo vuelve como estaba) y el juego se abre otra vez. Una copia firmada con otra clave sigue
+  con el aviso que abre la página de la versión.
+- **khorne-ports** (engranaje, **Sistema**, **Tu partida**, **Carpeta de partidas**, **Usar khorne-ports
+  (sincronizar)**; Android y PC): una carpeta para las partidas de todos los ports, `khorne-ports/MHXX`, para que una app
+  de sincronización la lleve entre tus PC y teléfonos. Antes se copia y se comprueba tu partida, con un respaldo. Si la
+  carpeta ya tiene otra partida, se muestran las dos y eliges. Si otro port ya usa khorne-ports, el inicio lo ofrece.
+  **Sincronizar entre dispositivos** explica el resto.
+- **Salas públicas y hubs** (engranaje, **Multijugador**, **Entrar a una sala** / **Entrar a un hub**): todas las salas
+  de este juego, no solo 40, con **Buscar** (parte del nombre de una sala o de su anfitrión), **Mostrar** (con lugar
+  libre, sin contraseña) y páginas de 10. Solo aparecen las salas de este juego.
+- **Chat con jugadores del MHGU** en un hub cruzado: con **Chat de la sala** activado, las líneas de la pestaña **Sala**
+  van y vienen (los dos en la 1.2; un anfitrión en la 1.1 o anterior no las pasa).
+- **Límite de calor: Sin límite** (engranaje, **Gráficos y audio**, y la pantalla de creación), además de Normal y Alto
+  (ventilador), con su aviso en rojo: el equipo puede calentarse mucho y gastar mucha más batería. Bajo tu riesgo.
+
+### Arreglado
+
+- **Un botón combinado A+X+R corriendo** hacía primero X y A y un momento después R: ahora los tres juntos, como con R
+  mantenido.
+- **El juego se cerraba en cada arranque después de prender un truco** (uno hecho para otra versión del juego): la
+  pantalla de error dice que había un truco encendido y ofrece **Apagar los trucos y volver a abrir**.
+- **Texturas rotas en el pueblo al volver de una misión** (ruido de colores en el piso y las paredes, cielo magenta): una
+  imagen que el juego dibujó al terminar la misión podía volver a escribirse encima de las texturas
+  del pueblo, cargadas en el mismo lugar. A confirmar por quienes lo vieron.
+- **Placas Confirmar y Volver:** un toque rápido ya no se pierde. Con pantalla única también salen donde la pantalla
+  táctil se trae sobre el juego para un menú (la selección de personaje, el título), y en la tarjeta del mostrador de
+  misiones, nunca sobre la caja de charla.
+- **Pantalla única, las Condiciones de búsqueda del Explorador Felyne:** la pantalla táctil tapaba a los Felyne entre los
+  que eliges; ahora ahí se ven las dos pantallas enteras. A confirmar por los jugadores.
+- **Juego cruzado con MHGU, los nombres** (de un hub o de un jugador): una letra con tilde, ñ, ¡ o ¿ salía como '?' (la
+  fuente del XX no las tiene: ahora la letra simple más parecida), y el japonés también salía como '?' (ahora entero).
+- **Las líneas del chat en japonés** salían como cuadros: se suma la fuente japonesa del sistema cuando una línea la
+  necesita.
 
 ## 1.1
 

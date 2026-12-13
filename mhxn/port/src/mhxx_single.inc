@@ -121,6 +121,12 @@ constexpr MhxxOneRule MHXX_ONE_RULES[] = {
     // with the dish at its left, the meal's effects (the hunter's and the Palicoes') on the touch screen: both screens
     // whole, as on the console
     {"GUI\\04_lobby\\shop\\food_down", 3},
+    // (1.2, #40) the Palico Scout (Generations' Bherna; the report's "Explorador Felyne"): the touch screen's Scouting
+    // Conditions (Scout Method, Coat, Eyes, Ears, Tail, Voice) while the top screen shows the Palicoes it found, to pick
+    // from at its right and in its middle: large in the middle (no rule, its folder's) it covered them. Both screens
+    // whole. (Its name from the game's own files: GUI\\04_lobby\\otomo\\employ_down in arc/village/common_<lang>.arc,
+    // its class cUIOOtomoEmployLow, the lower screen's of cUIOOtomoEmploy with its Appear, Ability and Employ lists)
+    {"GUI\\04_lobby\\otomo\\employ_down", 3},
 };
 
 struct MhxxOneDrawn {  // a unit drawn lately in the touch screen's pass

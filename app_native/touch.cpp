@@ -84,6 +84,7 @@
 #include "controls.h"
 #include "town.h"
 #include "weapon_tree_ui.h"
+#include "item_wheel_ui.h"  // (1.2: the item wheel, its button and the long press on the item bar)
 #include "hooks.h"
 #include "imgui.h"
 #include "imgui_internal.h"  // (ImGui::RegisterUserTexture: the players' pictures on the buttons)
@@ -94,12 +95,18 @@
 #include "game_screen.h"     // (kGameScreenTitle: MH3U's title)
 #include "quick_items.h"     // (the quick items' piece: placed and sized in the editor like the bars; 1.0.1.1)
 #include "unzip.h"           // (a profile's .zip: Import, 1.0.2)
+#include "profile_port.h"    // (1.2: another port's control profile, converted)
+#include <functional>
 #include "zipw.h"            // (...and Export)
 #include <ctime>
 #include "mh4n/host.h"
 #include "mh4n/present.h"
 #include "mh4n/registry.h"
 #include "mh4n/runtime.h"
+
+// (1.2) the visible folder's copy of the profiles for the other ports (further down, after Export)
+void profile_mirror(int n);
+void profile_mirror_all();
 
 namespace {
 
@@ -197,18 +204,20 @@ enum { TB_ATTACKS, TB_DODGE, TB_GUARD, TB_SHEATHE, TB_START, TB_SELECT, TB_DPAD,
        TB_ARTS,                     // (MHXX: the Hunter Arts' and the Prowler's support moves' buttons, C_ART1..)
        TB_AUTORUN,                  // (1.1, A15: the sprint lock's circle as a button of its own, off)
        TB_MENU_AB,                  // (v11, E2: Confirm and Back in the game's menus with the touch screen hidden: menu_ab_*)
+       TB_ITEM_WHEEL, TB_WHEEL_USE,  // (1.2: the item wheel, item_wheel_ui.h: its button; the item picked used too)
+       TB_ARTS_PAD,                 // (1.2: the Hunter Arts' buttons stay with the touch controls hidden, arts_alone; off)
        TB_COUNT };
 const char *const TB_KEY[TB_COUNT] = {"attacks", "dodge", "guard", "sheathe", "start", "select", "dpad", "l", "zl", "zr",
                                       "screen", "stick", "ranged", "fire", "second", "aim", "ranged_special", "ammo",
                                       "menu_dpad", "item_arrows", "stick_run", "guard_slide", "lock_on", "floating_stick",
                                       "menu_lr", "dpad_menus", "slide_both", "camera_right_half", "map_button", "weapon_tree",
-                                      "arts", "auto_run", "menu_ab"};
+                                      "arts", "auto_run", "menu_ab", "item_wheel", "item_wheel_use", "arts_pad"};
 // (off: SELECT and the d-pad in a hunt, which MH4U's hunts don't need, and the floating stick. The item bar has no
 // arrows: a tap on it uses the item, a swipe turns it, a long press opens it. The menu pad's L and R on and the d-pad in
 // menus off: as up to 0.1.9.3. A slide between buttons keeps both, the owner's call for 1.0.1. The camera from either
 // half of the screen, as before. The map's button and the weapon tree's on, 1.0.2)
 const bool TB_DEFAULT[TB_COUNT] = {1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1,
-                                   1, 0, 1};
+                                   1, 0, 1, 0, 0, 0};
 struct Settings {
     int controls = TOUCH_AUTO;
     float camera = 1.0f;   // the camera's turn for a drag (1: about 90 degrees a screen height)
@@ -307,6 +316,7 @@ enum Ctl {
     // buttons, in the order of the game's list (UiGameState::ARTS): a tap asks the game for it as its touch-screen panel does
     // (Port::Hooks::UseArt). Both layouts' kinds; laid out like the rest (touch_layout.txt art<n>)
     C_ART1, C_ART_END = C_ART1 + UiGameState::ARTS - 1,
+    C_WHEEL,  // (1.2: the item wheel's button, show_item_wheel: item_wheel_ui.h)
     C_STICK,                                                                               // (laid out: touch_layout.txt)
     C_ML, C_MR, C_MSELECT,  // (the menu pad's: its page tabs above it, as the shoulders, and SELECT below it; placed from it)
     C_TREE,                 // (1.0.2: the Smithy's weapon tree, weapon_tree_ui.h; last, so the layouts' bits stay)
@@ -326,7 +336,7 @@ const float MPAD_HALF_W = .175f, MPAD_BELOW = .125f, MPAD_ABOVE = .199f;
 const uint64_t MPAD_IN = 120 * MS, MPAD_HOLD = 90 * MS, MPAD_OUT = 80 * MS, MPAD_TAKE = 30 * MS;
 enum Icon { I_ATTACK, I_DODGE, I_SHIELD, I_KICK, I_TARGET_SELECT, I_CAMERA, I_MENU, I_SCREEN, I_GEAR, I_SHEATHE, I_LAYOUT,
             I_STICK, I_DPAD, I_LETTER, I_SELECT, I_SHOT, I_BOW, I_RELOAD, I_SCOPE, I_CROUCH, I_COATING, I_MELEE, I_GATHER,
-            I_UP, I_DOWN, I_SKIP, I_TOWN, I_LEFT, I_RIGHT, I_RUN, I_LOCKON, I_MAP, I_TREE, I_ART, I_PAW };
+            I_UP, I_DOWN, I_SKIP, I_TOWN, I_LEFT, I_RIGHT, I_RUN, I_LOCKON, I_MAP, I_TREE, I_ART, I_PAW, I_WHEEL };
 
 struct Def {
     const char *key, *name;  // in touch_layout.txt; in the layout editor
@@ -445,6 +455,9 @@ const Def DEFS[C_COUNT] = {
     {"art6", "Support move 6", I_PAW, "6", 0, true, .56f, .61f, .05f},
     {"art7", "Support move 7", I_PAW, "7", 0, true, .56f, .48f, .05f},
     {"art8", "Support move 8", I_PAW, "8", 0, true, .67f, .68f, .05f},
+    // (1.2) the item wheel's button (show_item_wheel, off): held and slid to an item, or tapped and an item tapped
+    // (item_wheel_ui.h), left of the item bar's arrows, above the bar's corner
+    {"item_wheel", "Item wheel", I_WHEEL, "", 0, true, .75f, .09f, .05f},
     {"stick", "Movement", I_STICK, "", 0, false, .29f, .27f, .115f},
     // the menu pad's (x, y unused: place_raw): the shoulders as tabs (the item box's pages, the shops'), SELECT
     {"ml", "L", I_LETTER, "L", BTN_L, true, 0, 0, .040f},
@@ -522,6 +535,7 @@ int show_setting(int i) {  // the show_* a control follows (the settings and lay
     case C_LOCKON: return TB_LOCKON;
     case C_MAPTOG: return TB_MAPBTN;
     case C_TREE: return TB_WEAPON_TREE;
+    case C_WHEEL: return TB_ITEM_WHEEL;
     default: return is_art(i) ? TB_ARTS : -1;
     }
 }
@@ -552,6 +566,19 @@ void art_tap(int k) {
     fprintf(stderr, "[touch] %s %d (%s, %s)\n", g_game.arts_kind == 2 ? "support move" : "Hunter Art", k + 1, STATES[st],
             g_game.arts[k].name);
 }
+// (1.2, the owner's design) A Hunter Art's button is off until its art is ready (charging, being performed, a support
+// move the Prowler can't use now): faded, a tap does nothing (art_face, art_ring). In the editor, and while the game
+// doesn't say, on
+bool art_off(int k, bool edit) {
+    const bool known = !edit && g_game.arts_kind != 0 && k < g_game.arts_count;
+    return known && g_game.arts[k].state != 1;
+}
+// (1.2) Hunter Arts with a controller (show_arts_pad, off): with the touch controls hidden by a controller or by their
+// setting (not by a long press: then nothing shows), the arts' buttons stay, each with its gauge's ring - to see on the
+// main screen when an art is ready while playing with a controller, without the touch screen (Discord 1581440200360337471)
+// - and a tap on one still uses it. Everything else stays hidden
+struct State;
+bool arts_alone(const State &s);
 // One layout, the player's, in the game's menus too (`menu`: one is open): they add the menu pad and its group, and Y
 // where the layout has none; the item bar's arrows are a hunt's, beside the bar while it shows
 // Not in the front end (the title, the choice of a save, the character's creation), as the MHGU port: its lists are
@@ -561,7 +588,7 @@ bool mpad_menu(bool menu) { return g_town_edit || (menu && !(g_game.front_end ==
 // to the settings (the settings' Buttons on the screen hide the port's own layout's: its editor has no Hide for those)
 bool hideable(int i) {
     return g_kind == KIND_EMU && i != C_SETTINGS &&
-           (emu_ctl(i) || i == C_STICK || i == C_LOCKON || i == C_SCREEN || i == C_TOWN || i == C_MAPTOG || i == C_TREE ||
+           (emu_ctl(i) || i == C_STICK || i == C_LOCKON || i == C_SCREEN || i == C_TOWN || i == C_MAPTOG || i == C_TREE || i == C_WHEEL ||
             is_combo(i) || is_art(i));
 }
 // The emulator-style layout: its own buttons, the stick, the settings, touch screen, town and Lock-on buttons, the item
@@ -572,6 +599,7 @@ bool emu_mode(int i, bool menu) {
     if (emu_ctl(i) || i == C_SETTINGS || i == C_STICK) return true;
     if (i == C_TOWN) return !menu && (g_town_edit || town_available());
     if (i == C_TREE) return show(TB_WEAPON_TREE) && (g_town_edit || weapon_tree_available());  // (1.0.2: the Smithy's)
+    if (i == C_WHEEL) return show(TB_ITEM_WHEEL) && (g_town_edit || (!menu && item_wheel_available()));  // (1.2: a quest's)
     if (i == C_SCREEN) return show(TB_SCREEN);
     if (i == C_ITEML || i == C_ITEMR)
         return show(TB_ITEMARROWS) && (g_town_edit || (!menu && g_game.place == 2 && g_game.item_bar_shown != 0));
@@ -587,6 +615,7 @@ bool in_mode(int i, bool menu) {
     if (emu_ctl(i)) return false;  // (the emulator-style layout's alone)
     if (i == C_TOWN) return !menu && (g_town_edit || town_available());
     if (i == C_TREE) return show(TB_WEAPON_TREE) && (g_town_edit || weapon_tree_available());  // (1.0.2: the Smithy's)
+    if (i == C_WHEEL) return show(TB_ITEM_WHEEL) && (g_town_edit || (!menu && item_wheel_available()));  // (1.2: a quest's)
     // (the run button: with show_stick_run 0, in a hunt and in towns, either layout, never in a menu - R turns its pages)
     if (i == C_RUN) return !menu && !show(TB_STICKRUN);
     if (i == C_LAYOUT) return false;  // (the menu layout's button: gone, the game says when a menu is open)
@@ -653,6 +682,9 @@ ImVec2 lock_spot(float bx, float by, float r, float h) { return ImVec2(bx, std::
 // (a pipeline being made, a slow phone's first minutes) is no time without the hunter, and a locked run goes on through it.
 // The MHGU port's playable() (runtime/touch.cpp), with the same numbers
 const uint64_t PLAY_STALL = 2000 * MS;
+// (v12) the locked run taken up after a menu (State.resume_run): a menu the player opened and closed (a press or a finger
+// within RESUME_INPUT before), the hunter played again RESUME_SETTLE in a row, within RESUME_WAIT of the close
+const uint64_t RESUME_INPUT = 1000 * MS, RESUME_SETTLE = 150 * MS, RESUME_WAIT = 2500 * MS;
 const uint64_t PLAY_FRAMES = 3;
 const float CAMERA_DEGREES = 92.0f; // the camera's turn for a drag the screen's height (the MHGU port's, with its mouse
                                     // camera: 1150 counts of 0.08 degrees)
@@ -1064,12 +1096,22 @@ void save_panel() {
 // the editor's Save writes them and the profile. A touch_layout.txt from before the profiles (no profile line) is copied
 // into profile 1 as it is, byte for byte, the HUD's parts after it, the first time
 const char *const PROFILES_FOLDER = "layout profiles";
+// (1.2) khorne-ports: a folder every device of the player syncs, but each device's screen is its own (a 4:3 handheld, a
+// 20:9 phone, a PC): with the save folder in it, the profiles stay in the app's folder, each device's. Those that were
+// in the shared folder (1.1 kept them there) are copied here once, none lost: one here already and different first goes
+// to "before khorne-ports" (profiles_from_shared). The shared folder's stay as they are, for the devices still on 1.1.
+bool in_khorne_ports(std::string p);
+void profiles_from_shared(const std::string &from, const std::string &to);
 // The profiles' folder; chosen: it is the save folder's (false: the app's)
 std::string profiles_dir(bool *chosen = nullptr) {
     std::string t, p;
     if (read_text(g_data_dir + "/save_folder.txt", &t)) {
         p = t.substr(0, t.find_first_of("\r\n"));
         while (!p.empty() && (p.back() == ' ' || p.back() == '/')) p.pop_back();
+    }
+    if (!p.empty() && in_khorne_ports(p)) {  // (1.2: each device's own, above)
+        profiles_from_shared(p + "/" + PROFILES_FOLDER, g_data_dir + "/" + PROFILES_FOLDER);
+        p.clear();
     }
     if (chosen) *chosen = !p.empty();
     return (p.empty() ? g_data_dir : p) + "/" + PROFILES_FOLDER;
@@ -1100,6 +1142,49 @@ bool copy_file(const std::string &from, const std::string &to) {
     std::string t;
     return read_text(from, &t) && write_text(to, t);
 }
+// (1.2) the save folder is in khorne-ports (a test's khorne-ports-test too)
+bool in_khorne_ports(std::string p) {
+    for (char &ch : p) if (ch == '\\') ch = '/';
+    p = "/" + p + "/";
+    return p.find("/khorne-ports/") != std::string::npos || p.find("/khorne-ports-test/") != std::string::npos;
+}
+bool make_folders(const std::string &p) {
+    for (size_t at = p.find('/', 1); at != std::string::npos; at = p.find('/', at + 1)) make_folder(p.substr(0, at));
+    return make_folder(p);
+}
+// Every file of `from` (recursively) into `to`: one missing there copied; one there already and different moved first
+// to the same place in `aside`
+void copy_in(const std::string &from, const std::string &to, const std::string &aside, int *n) {
+    DIR *d = opendir(from.c_str());
+    if (!d) return;
+    make_folders(to);
+    while (dirent *e = readdir(d)) {
+        const std::string name = e->d_name;
+        if (name == "." || name == "..") continue;
+        const std::string a = from + "/" + name, b = to + "/" + name;
+        if (is_folder(a)) { copy_in(a, b, aside + "/" + name, n); continue; }
+        std::string x, y;
+        if (!read_text(a, &x)) continue;
+        if (is_file(b)) {
+            if (read_text(b, &y) && x == y) continue;
+            make_folders(aside);
+            rename(b.c_str(), (aside + "/" + name).c_str());
+        }
+        if (write_text(b, x)) (*n)++;
+    }
+    closedir(d);
+}
+void profiles_from_shared(const std::string &from, const std::string &to) {
+    static bool done;
+    if (done) return;
+    done = true;
+    if (!is_folder(from) || is_file(to + "/.from khorne-ports")) return;
+    int n = 0;
+    copy_in(from, to, to + "/before khorne-ports", &n);
+    write_text(to + "/.from khorne-ports", from + "\n");
+    fprintf(stderr, "[touch] profiles: khorne-ports keeps them on each device: %d files copied here from %s\n", n, from.c_str());
+}
+
 // What a profile holds: nothing (false), else its kind
 bool profile_info(int n, int *kind) {
     Layout l;
@@ -1132,6 +1217,7 @@ bool profile_write(int n, const Layout &l, const float (*hud)[HUD_V]) {
     bool ok = !ferror(f);
     ok = fclose(f) == 0 && ok;
     if (!ok) fprintf(stderr, "[touch] profiles: %s can't be written\n", path.c_str());
+    if (ok) profile_mirror(n);  // (1.2: its copy for the other ports)
     return ok;
 }
 // (1.0.2) Before another profile takes the place of the one in use: one that has no file yet (a fresh install's profile
@@ -1388,6 +1474,7 @@ bool g_one_screen;
 // (update_shift's "beside it" put the right side's group left of a view at the left), and the menu pad beside the view
 // is the one the game's list on the main screen wants
 bool g_bottom_menu = false;
+bool g_bottom_game = false;  // (v12) g_bottom_menu as single-screen mode's touch screen over the main one: touch_set_bottom_game
 // (MHXX's and Generations' questions, touch_set_bottom_soft: the touch screen's help window and buttons' bar alone, in
 // the middle of the main screen) the controls are not covered by it: drawn over it and their fingers theirs, the band
 // gets the rest
@@ -1708,6 +1795,15 @@ struct State {
     bool run_armed;          // the thumb landed, or came back inside the rim since the last lock ended (it may lock)
     bool run_over;           // the thumb on the lock circle, past the rim, a lock possible: lifted there it locks (lit)
     bool run_can;            // a lock could start now (show_stick_run, sheathed, no menu, the hunter played: the circle shows)
+    // (v12) A locked run a menu of the game's cut, the player's own (START, a list...: opened within RESUME_INPUT of a
+    // press or a finger of theirs): it goes on as the menu closes, the player's own close too, once the hunter is played
+    // again where the run was (the same place, the weapon away, the stick untouched; RESUME_SETTLE of it, within
+    // RESUME_WAIT of the close). Never after a window the game opened by itself (the quest's end, a cutscene's), nor once
+    // the place changed or a cutscene, a cart or a zone's loading took the hunter (resume_run_step)
+    bool resume_run;
+    int resume_place;        // g_game.place as the menu cut it
+    uint64_t resume_close_ns, resume_play_ns;  // the menu closed then (0: still open); the hunter played since then
+    uint64_t input_ns;       // the player's last press or finger, anywhere (a control, a controller, a key, the touch screen)
     uint64_t quest_cam_ns, quest_cam_frame;  // the time and the game's frame the quest camera was last seen running
     bool rim;                // the thumb past the rim runs (RUN_ON, down to RUN_OFF)
     uint64_t run_x_until;    // an attack that draws the weapon (X) was pressed: no run's R until then
@@ -1779,9 +1875,12 @@ struct State {
     uint64_t note_until;
 };
 State g_s;
+bool arts_alone(const State &s) {
+    return !s.visible && !s.user_hidden && !s.edit && show(TB_ARTS) && show(TB_ARTS_PAD) && g_game.arts_kind != 0;
+}
 // (v11, E2: Confirm and Back in menus, further down, by draw())
 bool menu_ab_down(const State &s, SDL_FingerID id, float x, float y);
-bool menu_ab_finger(SDL_FingerID id, bool up);
+bool menu_ab_finger(State &s, SDL_FingerID id, bool up);
 uint64_t menu_ab_buttons(const State &s);
 
 // The game's touch-screen menus on the top screen (g_one_screen) while one is open (a menu, the title, the choice of a
@@ -1916,6 +2015,7 @@ void ensure_loaded(State &s) {
     publish(s.layout);
     fprintf(stderr, "[touch] layout: %s, profile %d, %s\n", from.c_str(), s.layout.profile,
             s.layout.kind == KIND_EMU ? "emulator-style" : "the port's own");
+    profile_mirror_all();  // (1.2: the profiles' copies for the other ports, as they are)
 }
 
 bool pulse_busy(const Pulse &p, uint64_t now) {
@@ -2025,6 +2125,41 @@ void run_end(State &s, const char *why) {
     if (!s.run_lock) return;
     s.run_lock = s.run_free = s.run_armed = false;
     if (g_set.debug) fprintf(stderr, "[touch] run let go (%s)\n", why);
+}
+// (v12) A locked run a menu cut (State.resume_run): once the menu is closed - by the player, a press or a finger within
+// RESUME_INPUT of it - and the hunter is played again (run_can) RESUME_SETTLE in a row, the run is locked again, as it was;
+// let go instead once the place changed (a quest's end, a cart, the way home), the weapon is out, the stick is touched (the
+// player walks on their own), the controls are hidden or edited, or no play came within RESUME_WAIT of the close (a
+// cutscene, a zone's loading, another window of the game's). A new lock of the player's takes its place. The MHGU port's
+// the same
+void resume_run_step(State &s, uint64_t now, bool stick_run, bool visible) {
+    if (!s.resume_run) return;
+    const char *drop = nullptr;
+    if (s.run_lock) drop = "a new lock";
+    else if (!stick_run || !visible || s.edit) drop = "the controls hidden, edited or show_stick_run off";
+    else if (g_game.place != s.resume_place) drop = "the place changed";
+    else if (g_game.weapon_drawn == 1) drop = "the weapon out";
+    else if (s.menu) s.resume_close_ns = s.resume_play_ns = 0;  // (still open, or another one after it: waits on; the
+                                                                // stick moves its cursor meanwhile, no walk)
+    else if (s.stick_on) drop = "the stick touched";
+    else if (!s.resume_close_ns) {
+        s.resume_close_ns = now;
+        if (now - s.input_ns >= RESUME_INPUT) drop = "the menu closed by the game";
+    } else if (!s.run_can) {
+        s.resume_play_ns = 0;
+        if (now - s.resume_close_ns > RESUME_WAIT) drop = "the hunter not played after the menu";
+    } else if (!s.resume_play_ns) {
+        s.resume_play_ns = now;
+    } else if (now - s.resume_play_ns >= RESUME_SETTLE) {
+        s.resume_run = false;
+        s.run_lock = s.run_free = true;
+        if (g_set.debug) fprintf(stderr, "[touch] run locked again after the menu (%.0f ms after it closed)\n", (now - s.resume_close_ns) / 1e6);
+        return;
+    }
+    if (drop) {
+        s.resume_run = false;
+        if (g_set.debug) fprintf(stderr, "[touch] run: not taken up after the menu (%s)\n", drop);
+    }
 }
 // The thumb at (x, y) is on the lock circle, past the rim (a stick placed high has the circle clamped near it)
 bool on_lock_circle(const State &s, float x, float y) {
@@ -3176,6 +3311,7 @@ bool finger_event(const SDL_Event &e) {
     if (s.w <= 0 || s.h <= 0) return false;
     uint64_t now = SDL_GetTicksNS();
     float x = e.tfinger.x * s.w, y = e.tfinger.y * s.h;
+    if (e.type == SDL_EVENT_FINGER_DOWN) s.input_ns = now;  // (v12: the player's own, anywhere: resume_run)
     if (s.edit) {
         s.last_ns = now;
         edit_event(s, e, x, y);
@@ -3215,6 +3351,15 @@ bool finger_event(const SDL_Event &e) {
                 f->kind = F_BUTTON, f->ctl = C_SETTINGS, f->part = part;  // (a tap opens the settings, as when they show)
                 haptics_tap();
                 return true;
+            }
+            if (arts_alone(s)) {  // (1.2: a Hunter Art's button with a controller: a tap uses it; the finger is the
+                                  // button's until it lifts, nothing under it)
+                int c = hit(s.layout, x, y, s.w, s.h, &part, 1.22f, false, s.menu);
+                if (is_art(c) && art_shown(c, s.menu)) {
+                    f->kind = F_MENU, f->ctl = -1;
+                    if (!art_off(c - C_ART1, false)) art_tap(c - C_ART1), haptics_tap();  // (off until ready: nothing)
+                    return true;
+                }
             }
             if (chat::bubble_down(e.tfinger.x, e.tfinger.y)) {  // (the chat button: chat/chat_overlay.cpp)
                 f->kind = F_CHAT;
@@ -3279,6 +3424,9 @@ bool finger_event(const SDL_Event &e) {
             if (c == C_SCREEN) touch_toggle_bottom();
             if (c == C_TOWN) town_open(false);
             if (c == C_TREE) weapon_tree_open(false);  // (1.0.2: the Smithy's weapon tree)
+            // (1.2: the item wheel opens under this finger, which is its own from here: slid and let go picks; its lift
+            // comes back here and presses nothing)
+            if (c == C_WHEEL) item_wheel_open_drag(e.tfinger.fingerID, e.tfinger.x, e.tfinger.y), f->done = true;
             // (1.1, A17) ZR in a town (the game's own does nothing there): the chat with its keyboard up for a line, as the
             // MHGU port's Minus in the Hub; in a quest it is the kick, as ever
             if ((c == C_ZR || c == C_EZR) && g_game.place == 1 && !s.menu && !s.edit) {
@@ -3292,7 +3440,8 @@ bool finger_event(const SDL_Event &e) {
             if (c == C_ITEML || c == C_ITEMR) item_step(s, c == C_ITEMR ? 1 : -1), f->rep = now + 420 * MS;
             if (c == C_LOCKON) lock_toggle("the Lock-on button");  // (as it lands; lit while held, presses nothing)
             if (c == C_MAPTOG) map_toggle();
-            if (is_art(c)) art_tap(c - C_ART1);  // (as it lands: the game takes it at its next frame)
+            if (is_art(c) && !art_off(c - C_ART1, false)) art_tap(c - C_ART1);  // (as it lands: the game takes it at its next
+                                                                                // frame; 1.2: off until ready, nothing)
             // (a button a tap holds down, Layout.hold: this tap holds it, what it presses now staying pressed after the
             // finger lifts, lit; the next tap lets it go, and presses nothing more)
             if (bit(s.layout.hold, c) && holdable(c)) {
@@ -3329,7 +3478,7 @@ bool finger_event(const SDL_Event &e) {
                     x, y, s.w, s.h, f->kind, f->ctl, f->part, (unsigned long long)s.held, item.ok);
         return true;
     }
-    if (menu_ab_finger(e.tfinger.fingerID, e.type != SDL_EVENT_FINGER_MOTION)) return true;  // (v11, E2)
+    if (menu_ab_finger(s, e.tfinger.fingerID, e.type != SDL_EVENT_FINGER_MOTION)) return true;  // (v11, E2)
     Finger *f = finger(s, e.tfinger.fingerID);
     if (!f) return false;  // (not one of the controls': the touch screen's, android_main.cpp's)
     s.last_ns = now;
@@ -3514,7 +3663,13 @@ void frame_input(State &s, bool controller, UiInput &out) {
             f.rep = now + 170 * MS;
             haptics_tap();
         }
-        if (f.kind == F_ITEM && !f.done && !f.moved && !s.bar_open && item_direct() && now - f.t0 > BAR_HOLD) {
+        // (1.2) with the item wheel on, the long press opens it (its own pick: the bar turned directly or not), slid to an
+        // item and let go; its lift comes back here, done: no item used
+        if (f.kind == F_ITEM && !f.done && !f.moved && !s.bar_open && now - f.t0 > BAR_HOLD && item_wheel_available()) {
+            item_wheel_open_drag(f.id, f.x / s.w, f.y / s.h);
+            f.done = true;
+            haptics_tap();
+        } else if (f.kind == F_ITEM && !f.done && !f.moved && !s.bar_open && item_direct() && now - f.t0 > BAR_HOLD) {
             s.bar_open = true, s.bar_finger = f.id;  // (no item used when it lifts: it is no tap)
             haptics_tap();
         }
@@ -3627,6 +3782,7 @@ void frame_input(State &s, bool controller, UiInput &out) {
             if (g_set.debug) fprintf(stderr, "[touch] the attack joined R (%.0f ms after R)\n", (now - f.t0) / 1e6);
         }
     uint64_t b = pulse_buttons(s, now) | seq_buttons(s.item, now) | seq_buttons(s.ammo, now) | seq_buttons(s.cursor, now);
+    if (b | s.held | controls_buttons()) s.input_ns = now;  // (v12: a press of the player's: resume_run)
     // the camera: by the angle dragged where the port's hook turns it, else as the C-stick, pushed by the drag's speed
     float dt = s.frame_ns ? std::clamp((now - s.frame_ns) / 1e9f, .004f, .1f) : .016f;
     s.frame_ns = now;
@@ -3701,9 +3857,16 @@ void frame_input(State &s, bool controller, UiInput &out) {
     else quest_cam = g_frames_fed && s.quest_cam_ns && now - s.quest_cam_ns < PLAY_STALL && g_frames - s.quest_cam_frame < PLAY_FRAMES;
     bool played = g_game.place == 1 || (g_game.place == 2 && quest_cam) || g_game.place < 0;
     s.run_can = stick_run && g_game.weapon_drawn != 1 && !s.menu && played && visible && !s.edit;
-    if (s.run_lock && !s.run_can)
+    if (s.run_lock && !s.run_can) {
+        // (v12) cut by a menu the player opened (a press or a finger just before): it goes on as the menu closes
+        if (stick_run && visible && !s.edit && s.menu && g_game.weapon_drawn != 1 && now - s.input_ns < RESUME_INPUT) {
+            s.resume_run = true, s.resume_place = g_game.place, s.resume_close_ns = s.resume_play_ns = 0;
+            if (g_set.debug) fprintf(stderr, "[touch] run: cut by a menu the player opened, it goes on as the menu closes\n");
+        }
         run_end(s, !stick_run ? "show_stick_run off" : !visible || s.edit ? "the controls hidden or edited"
                  : s.menu ? "a menu of the game's" : g_game.weapon_drawn == 1 ? "the weapon out" : "the hunter not played");
+    }
+    resume_run_step(s, now, stick_run, visible);
     bool ran = s.run;  // (the run's R in the last update that got to the end: below)
     s.run = false;
     if (visible && !s.edit) {
@@ -3786,7 +3949,11 @@ void frame_input(State &s, bool controller, UiInput &out) {
             s.run = want && (keep || now >= s.run_x_until) && !town_l;
             if (s.run && !ran) s.run_t0 = now;
             const bool r_own = (b & BTN_R) != 0;  // (fix1208: a control's R, RUN_R_GAP)
-            if (r_own && !s.r_own && ran && s.run && !s.r_gap_until) {
+            // (v12) Not for X and A in a sprint whose R is kept (keep, above): a combined button's R + X + A reached the game as
+            // X + A for the gap and R after it, and with the stick's run the A+X+R button did X + A's move instead of what R + X
+            // + A does, as it did with the Run button or a controller's R held (Discord 1581345982015082677, MHXX). The run's R
+            // held through is the press's R then, as a controller's R held through a sprint
+            if (r_own && !s.r_own && ran && s.run && !s.r_gap_until && !keep) {
                 s.r_gap_until = now + RUN_R_GAP, s.r_gap_frame = g_frames, s.r_gap_max = now + RUN_R_GAP_MAX;
                 s.r_gap_owed = false;
                 if (g_set.debug) fprintf(stderr, "[touch] run: R pressed by a control while the run held it: R let go a moment (a new press)\n");
@@ -3938,6 +4105,18 @@ void icon(ImDrawList *dl, Icon ic, ImVec2 c, float r, ImU32 col, ImU32 deep) {
         dl->AddCircleFilled(P(c, s, -.34f, -.08f), .15f * s, col, 14);
         dl->AddTriangleFilled(P(c, s, -.58f, .32f), P(c, s, -.34f, .02f), P(c, s, -.1f, .32f), col);
         for (int i = 0; i < 3; i++) dl->AddRectFilled(P(c, s, .02f, -.22f + i * .2f), P(c, s, .52f, -.14f + i * .2f), col, .03f * s);
+        break;
+    }
+    case I_WHEEL: {  // (1.2) the item wheel: a ring of eight places round a pouch's flask, one lit (the MHGU port's the same)
+        for (int i = 0; i < 8; i++) {
+            float a = -PI * .5f + i * PI * .25f;
+            ImVec2 p(c.x + cosf(a) * .62f * s, c.y + sinf(a) * .62f * s);
+            if (i == 0) dl->AddCircleFilled(p, .17f * s, col, 12);
+            else dl->AddCircle(p, .13f * s, col, 10, .07f * s);
+        }
+        dl->AddCircleFilled(P(c, s, 0, .08f), .2f * s, col, 14);
+        dl->AddRectFilled(P(c, s, -.07f, -.22f), P(c, s, .07f, -.06f), col);
+        dl->AddRectFilled(P(c, s, -.12f, -.28f), P(c, s, .12f, -.2f), col, .03f * s);
         break;
     }
     case I_TREE: {  // (1.0.2) the weapon tree: a trunk and three branches, a node at each end (the panel's sign)
@@ -4692,6 +4871,9 @@ int art_state(int k, bool edit) {
     const bool known = !edit && g_game.arts_kind != 0 && k < g_game.arts_count;
     return known ? g_game.arts[k].state : 1;
 }
+// (1.2, the owner's design) Ready: the whole ring green, a slow green glow round it; charging: the charge in gold
+const ImU32 ART_GREEN = IM_COL32(104, 214, 76, 255), ART_GREEN_GLOW = IM_COL32(150, 240, 110, 255);
+const float ART_OFF_FADE = .45f;  // (a button off until its art is ready: art_off)
 void art_ring(ImDrawList *dl, ImVec2 c, float r, int k, int st, float a) {
     const UiGameState::Art &art = g_game.arts[k];
     const uint64_t now = SDL_GetTicksNS();
@@ -4701,12 +4883,12 @@ void art_ring(ImDrawList *dl, ImVec2 c, float r, int k, int st, float a) {
         const float f = std::clamp(art.gauge, 0.0f, 1.0f);
         if (f > .005f) {
             dl->PathArcTo(c, ring, -PI * .5f, -PI * .5f + 2 * PI * f, 48);
-            dl->PathStroke(fade(GOLD, a * .9f), t);
+            dl->PathStroke(fade(GOLD, a), t * 1.3f);  // (1.2: as wide as the track, reads at a glance)
         }
     } else if (st == 1) {
         const float pulse = .5f + .4f * sinf(now / 1e9f * 5.0f);
-        dl->AddCircle(c, ring, fade(GLOW, a), 48, t);
-        dl->AddCircle(c, ring + t * 1.2f, fade(GLOW, a * pulse * .55f), 48, t * .8f);
+        dl->AddCircle(c, ring, fade(ART_GREEN, a), 48, t * 1.3f);
+        dl->AddCircle(c, ring + t * 1.3f, fade(ART_GREEN_GLOW, a * pulse * .6f), 48, t * .8f);
     } else if (st == 2) {
         dl->AddCircle(c, ring, fade(pal::RULE_OUT, a), 48, t);
         const float an = now / 1e9f * 6.0f;
@@ -4722,14 +4904,16 @@ void art_face(ImDrawList *dl, ImFont *font, const Layout &l, Geo g, int k, bool 
     const bool known = !edit && g_game.arts_kind != 0 && k < g_game.arts_count;
     const int st = art_state(k, edit);
     const uint64_t now = SDL_GetTicksNS();
-    const bool lit = pressed || (g_art_flash == k && now < g_art_flash_until);
-    if (st == 3) a *= .5f;
+    // (1.2) off until ready: the disc, its icon and number faded, never lit; the ring, the charge, as strong as ever
+    const bool on = st == 1;
+    const bool lit = on && (pressed || (g_art_flash == k && now < g_art_flash_until));
+    const float fa = on ? a : a * ART_OFF_FADE;
     const float r = lit ? g.r * .95f : g.r, ring = r * 1.13f, t = std::max(r * .12f, 1.5f);
-    disc(dl, g.c, r, lit, a);
+    disc(dl, g.c, r, lit, fa);
     art_ring(dl, g.c, r, k, st, a);
-    const ImU32 col = st == 1 || lit ? GLOW : st == 2 ? pal::WARN_SOFT : INK;
-    icon(dl, g_game.arts_kind == 2 || k >= 3 ? I_PAW : I_ART, g.c, r, fade(col, a), fade(DEEP, a));
-    badge(dl, font, ImVec2(g.c.x + r * .7f, g.c.y + r * .7f), std::max(r * .3f, .021f * h), DEFS[C_ART1 + k].letter, a);
+    const ImU32 col = on ? GLOW : st == 2 ? pal::WARN_SOFT : INK;
+    icon(dl, g_game.arts_kind == 2 || k >= 3 ? I_PAW : I_ART, g.c, r, fade(col, fa), fade(DEEP, fa));
+    badge(dl, font, ImVec2(g.c.x + r * .7f, g.c.y + r * .7f), std::max(r * .3f, .021f * h), DEFS[C_ART1 + k].letter, fa);
     bool latin = known && art.name[0] != 0;
     for (const char *c = art.name; latin && *c; ++c) latin = (unsigned char)*c < 0xe0;  // (no CJK: three-byte letters)
     if (latin) {
@@ -4836,9 +5020,9 @@ void control_face(ImDrawList *dl, ImFont *font, const Layout &l, int i, float w,
             pic_alone(dl, pic, ImVec2((b.x0 + b.x1) * .5f, (b.y0 + b.y1) * .5f), (b.x1 - b.x0) * .5f, (b.y1 - b.y0) * .5f, a, mask != 0, false);
         } else if (is_art(i)) {  // (fix1208: a Hunter Art's button with a picture keeps the art's ring, as art_face)
             const int st = art_state(i - C_ART1, s.edit);
-            const float fa = st == 3 ? a * .5f : a;
-            pic_alone(dl, pic, g.c, g.r, g.r, fa, mask != 0, on);
-            art_ring(dl, g.c, g.r, i - C_ART1, st, fa);
+            const float fa = st != 1 ? a * ART_OFF_FADE : a;  // (1.2: off until ready, as art_face)
+            pic_alone(dl, pic, g.c, g.r, g.r, fa, mask != 0 && st == 1, on);
+            art_ring(dl, g.c, g.r, i - C_ART1, st, a);
         } else pic_alone(dl, pic, g.c, g.r, g.r, a, mask != 0, on);
         return;
     }
@@ -5526,33 +5710,99 @@ void hide_cues(ImDrawList *dl, ImFont *font, const State &s, float w, float h, u
 struct MenuAb {
     SDL_FingerID id = 0;
     bool down = false;
+    uint64_t t0 = 0, f0 = 0;  // (v12: when it was pressed, and the game's frame then: menu_ab_finger)
 };
 MenuAb g_mab[2];  // [0] Back (B), [1] Confirm (A)
+// [menu_ab_layout] (v12) Where the two plates go, window pixels (out[0] Back, out[1] Confirm), in a w x h window with the
+// pair's usual left at `left`, at the bottom: there, unless single-screen mode's touch screen over the main one (`pic`,
+// when `pic_on`) or the NPC's talk under the quest counter's card (`talk`, when `talk_on`) meets them; then at the bottom
+// left of the picture, right of it, one above the other in the free margin beside it (right, then left; never lower
+// than the talk's top), or above it. False: no room anywhere for them, and they are not shown (the owner's call: at the
+// counter's card they come, but never over the talk box)
+bool menu_ab_layout(float w, float h, float left, const Rect &pic, bool pic_on, const Rect &talk, bool talk_on,
+                    Rect out[2]) {
+    const float pw = std::min(.17f * w, .36f * h), ph = .075f * h, gap = .02f * w, y1 = h - .03f * h;
+    auto meets = [](const Rect &a, const Rect &b) { return a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1; };
+    auto fits = [&](const Rect &r) {
+        return r.x0 >= 0 && r.y0 >= 0 && r.x1 <= w && r.y1 <= h && !(pic_on && meets(r, pic)) && !(talk_on && meets(r, talk));
+    };
+    auto pair = [&](float x, float bottom) {  // (side by side: Back at the left)
+        out[0] = {x, bottom - ph, x + pw, bottom, true};
+        out[1] = {x + pw + gap, bottom - ph, x + 2 * pw + gap, bottom, true};
+        return fits(out[0]) && fits(out[1]);
+    };
+    auto column = [&](float x, float bottom) {  // (one above the other: Back above Confirm)
+        out[1] = {x, bottom - ph, x + pw, bottom, true};
+        out[0] = {x, bottom - 2 * ph - gap, x + pw, bottom - ph - gap, true};
+        return fits(out[0]) && fits(out[1]);
+    };
+    if (pair(left, y1)) return true;  // (the bottom's middle, as in 1.1)
+    if (!pic_on) return false;
+    if (pair(pic.x0 - gap - 2 * pw - gap, y1)) return true;  // (left of the picture: the title's, at the bottom right)
+    if (pair(pic.x1 + gap, y1)) return true;                 // (right of it)
+    const float low = talk_on ? std::min(y1, talk.y0 - gap) : y1;
+    if (column(pic.x1 + (w - pic.x1 - pw) * .5f, low)) return true;  // (the right margin, above the talk)
+    if (column((pic.x0 - pw) * .5f, low)) return true;               // (the left margin)
+    return pair((w - 2 * pw - gap) * .5f, pic.y0 - gap);             // (above it)
+}
+// [/menu_ab_layout]
+// The plates' places now: menu_ab_layout with single-screen mode's touch screen over the main one (g_bottom_game) and,
+// at the quest counter's card, the talk box (the main screen's lowest 31 %, game_screen_talk)
+bool menu_ab_place(Rect out[2], float w, float h, float left) {
+    const bool pic_on = g_bottom_game && g_bottom.ok;
+    const bool talk_on = pic_on && game_screen_talk() && g_top.w > 0 && g_top.h > 0;
+    const Rect talk = {g_top.x, g_top.y + .69f * g_top.h, g_top.x + g_top.w, g_top.y + g_top.h, talk_on};
+    return menu_ab_layout(w, h, left, g_bottom, pic_on, talk, talk_on, out);
+}
+float menu_ab_left(float w, float h) {  // (the pair's usual left: the bottom's middle)
+    const float pw = std::min(.17f * w, .36f * h), gap = .02f * w;
+    return w * .5f - gap * .5f - pw;
+}
 bool menu_ab_shown(const State &s) {
     // (not while the game draws its touch screen's menus on the main one, single-screen mode: menus_area; its own
     // Confirm and Back are there)
-    return show(TB_MENU_AB) && s.visible && !s.edit && s.menu && !g_bottom.ok && !g_bottom_menu && !menus_area().ok;
+    if (!show(TB_MENU_AB) || !s.visible || s.edit || !s.menu || menus_area().ok) return false;
+    // (v12) Single-screen mode's touch screen over the main one for a menu (g_bottom_game: the save's choice beside the
+    // main screen, the title's at its bottom right, the quest counter's card above the talk, a question's band...):
+    // the plates stay where menu_ab_layout finds them room. Its own Confirm and Back are small in its buttons' bar, and
+    // the plates went away as such a menu opened (Discord 1581450542906089593, the player whose suggestion they were:
+    // "they hide after the quest and character selection menus"; PC, 1.1: none at Character Select)
+    if (g_bottom_game && g_bottom.ok) {
+        Rect r[2];
+        return menu_ab_place(r, s.w, s.h, menu_ab_left(s.w, s.h));
+    }
+    return !g_bottom.ok && !g_bottom_menu;
 }
 Rect menu_ab_rect(int which, float w, float h) {  // (the bottom's middle: Back at the left, Confirm at the right)
-    const float pw = std::min(.17f * w, .36f * h), ph = .075f * h, gap = .02f * w, y1 = h - .03f * h;
-    const float x0 = which == 0 ? w * .5f - gap * .5f - pw : w * .5f + gap * .5f;
-    return {x0, y1 - ph, x0 + pw, y1, true};
+    Rect r[2];
+    menu_ab_place(r, w, h, menu_ab_left(w, h));  // (v12: beside the touch screen over the main one, menu_ab_layout)
+    return r[which];
 }
 bool menu_ab_down(const State &s, SDL_FingerID id, float x, float y) {
     if (!menu_ab_shown(s)) return false;
     for (int k = 0; k < 2; k++)
         if (!g_mab[k].down && menu_ab_rect(k, s.w, s.h).in(x, y)) {
-            g_mab[k].down = true, g_mab[k].id = id;
+            g_mab[k].down = true, g_mab[k].id = id, g_mab[k].t0 = SDL_GetTicksNS(), g_mab[k].f0 = g_frames;
             haptics_tap();
             if (g_set.debug) fprintf(stderr, "[touch] %s pressed (the menus' plate)\n", k ? "Confirm (A)" : "Back (B)");
             return true;
         }
     return false;
 }
-bool menu_ab_finger(SDL_FingerID id, bool up) {  // (one of theirs: let go when up)
+bool menu_ab_finger(State &s, SDL_FingerID id, bool up) {  // (one of theirs: let go when up)
     for (MenuAb &m : g_mab)
         if (m.down && m.id == id) {
-            if (up) m.down = false;
+            if (up) {
+                m.down = false;
+                // (v12) A quick tap held until the game has seen it, as a control's (min_press and two of its
+                // frames): a tap shorter than the game's frame pressed nothing (the Moto, MHXX's first question:
+                // a 150 ms press went on, adb's quick tap not)
+                uint64_t now = SDL_GetTicksNS();
+                if (now - m.t0 < min_press() || !frames_ok(m.f0 + 2)) {
+                    uint64_t left = now - m.t0 < min_press() ? min_press() - (now - m.t0) : 0;
+                    pulse(s, &m == &g_mab[0] ? BTN_B : BTN_A, left, g_frames_fed ? m.f0 + 2 : 0);
+                }
+            }
             return true;
         }
     return false;
@@ -5608,6 +5858,9 @@ void draw(State &s, float w, float h) {
     if (!s.visible) {  // (hidden: the settings button alone, a little fainter; the lock-on's ring, opaque as the HUD. Hidden
                        // by a long press: nothing of the port's but its cues)
         if (s.gear_only && !covered(s.layout, C_SETTINGS, w, h)) control(dl, font, s.layout, C_SETTINGS, w, h, s, a * .75f);
+        if (arts_alone(s))  // (1.2: the Hunter Arts' buttons with a controller, their rings)
+            for (int i = C_ART1; i <= C_ART_END; i++)
+                if (art_shown(i, s.menu) && !covered(s.layout, i, w, h)) control(dl, font, s.layout, i, w, h, s, a);
         if (target.ok && !s.user_hidden) target_hint(dl, target, h, 1.0f, now);
         hide_cues(dl, font, s, w, h, now);
         return;
@@ -5715,11 +5968,14 @@ void touch_reset() {
     s.use_until = s.use_at = 0;
     s.stick_on = false, s.held = 0, s.cam_dx = s.cam_dy = 0, s.pinch = false, s.run = false;
     s.run_lock = s.run_free = s.run_armed = s.run_over = false;
+    s.resume_run = false;  // (v12)
     s.cs_x = s.cs_y = 0;
     unlatch(s, all_bits(), "every finger let go of");
 }
 
 void touch_set_game_state(const UiGameState &state) { g_game = state; }
+bool touch_item_wheel_on() { return show(TB_ITEM_WHEEL); }  // (1.2: item_wheel_ui.h)
+bool touch_item_wheel_use() { return show(TB_WHEEL_USE); }
 bool touch_arts_live() { return g_game.arts_kind != 0 && g_game.menu != 1; }
 bool touch_art_key(int k) {
     if (!touch_arts_live()) return false;
@@ -5727,6 +5983,7 @@ bool touch_art_key(int k) {
     return true;
 }
 void touch_set_bottom_menu(bool on) { g_bottom_menu = on; }
+void touch_set_bottom_game(bool on) { g_bottom_game = on; }
 void touch_set_bottom_soft(bool on) { g_bottom_soft = on; }
 
 bool touch_pad_button(const SDL_Event &e) {
@@ -6165,20 +6422,11 @@ std::string touch_profile_zip_name(int n) {
     snprintf(name, sizeof name, "%s_profile_%02d_%04d-%02d-%02d.zip", game, n, tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
     return name;
 }
-bool touch_profile_export(int n, const std::string &path) {
-    State &s = g_s;
-    ensure_loaded(s);
-    if (n < 1 || n > PROFILES_N) return false;
-    if (n == s.layout.profile && !is_file(profile_path(n))) {  // (in use with no file of its own yet: written now)
-        float hud[HUD_N][HUD_V];
-        hud_now(hud);
-        keep_in_use(s.layout, hud);
-    }
+// Slot n's file and pictures into the .zip `path` (Export, and the visible folder's copy: profile_mirror). 0 done, 1 the
+// slot is empty, 2 it couldn't be written
+int profile_zip(int n, const std::string &path) {
     Layout l;
-    if (!load_profile_file(profile_path(n), &l)) {
-        io_say("Profile %d is empty", n);
-        return false;
-    }
+    if (!load_profile_file(profile_path(n), &l)) return 1;
     // (its file as this version writes it: the combined buttons it takes from before, for one of before)
     std::string text, tmp = profiles_dir() + "/export.tmp";
     FILE *f = make_folder(profiles_dir()) ? fopen(tmp.c_str(), "w") : nullptr;
@@ -6190,10 +6438,7 @@ bool touch_profile_export(int n, const std::string &path) {
     }
     ok = ok && read_text(tmp, &text);
     remove(tmp.c_str());
-    if (!ok) {
-        io_say("It couldn't be done. Is the save folder there?");
-        return false;
-    }
+    if (!ok) return 2;
     std::vector<std::string> names, data;
     auto picture = [&](const char *name) {
         std::string bytes;
@@ -6201,8 +6446,9 @@ bool touch_profile_export(int n, const std::string &path) {
         if (!read_text(images_dir() + "/" + name, &bytes)) return;  // (named, and gone: left out)
         names.push_back(name), data.push_back(std::move(bytes));
     };
-    for (int i = 0; i < C_LAID; i++) picture(l.image[i]);
+    for (int i = 0; i < C_COUNT; i++) picture(l.image[i]);  // (the menu pad's tabs' too)
     picture(l.knob);
+    for (int k = 0; k < l.wpic_n; k++) picture(l.wpic[k].file);  // (1.2: the pictures for one weapon go along too)
     std::vector<std::string> zipped(names.size());
     std::vector<ZipItem> items;
     items.push_back({ZIP_PROFILE, text.data(), text.size()});
@@ -6211,17 +6457,175 @@ bool touch_profile_export(int n, const std::string &path) {
         items.push_back({zipped[i].c_str(), data[i].data(), data[i].size()});
     }
     if (!zip_write(path.c_str(), items.data(), (int)items.size())) {
-        fprintf(stderr, "[touch] profiles: profile %d not exported: %s\n", n, SDL_GetError());
-        io_say("It couldn't be done. Is the save folder there?");
+        fprintf(stderr, "[touch] profiles: profile %d not written into %s: %s\n", n, path.c_str(), SDL_GetError());
+        return 2;
+    }
+    fprintf(stderr, "[touch] profiles: profile %d written with %d picture(s) into %s\n", n, (int)names.size(), path.c_str());
+    return 0;
+}
+bool touch_profile_export(int n, const std::string &path) {
+    State &s = g_s;
+    ensure_loaded(s);
+    if (n < 1 || n > PROFILES_N) return false;
+    if (n == s.layout.profile && !is_file(profile_path(n))) {  // (in use with no file of its own yet: written now)
+        float hud[HUD_N][HUD_V];
+        hud_now(hud);
+        keep_in_use(s.layout, hud);
+    }
+    if (int r = profile_zip(n, path)) {
+        if (r == 1) io_say("Profile %d is empty", n);
+        else io_say("It couldn't be done. Is the save folder there?");
         return false;
     }
     const size_t slash = path.find_last_of("/\\");
     const std::string base = slash == std::string::npos ? path : path.substr(slash + 1);
-    fprintf(stderr, "[touch] profiles: profile %d exported with %d picture(s) to %s\n", n, (int)names.size(), path.c_str());
     char t[400];
     snprintf(t, sizeof t, T("Exported: %s"), base.c_str());
     g_io_said = t;
     return true;
+}
+// (1.2) Another port's profile (profile_port.h): its text in this port's lines, what of it has no equivalent here, its
+// pictures. The places to look in, this port's own copy of its profiles (profile_mirror) and the last search's finds
+const profport::Game SELF_GAME = profport::GAME_XX;
+profport::Game g_import_hint = profport::GAME_NONE;  // (a found .zip's port, for its Import: touch_profile_import_found)
+bool profile_key_known(const char *key) { return ctl_by_key(key) >= 0 || member_by_key(key) >= 0; }
+float screen_aspect() {
+    const State &s = g_s;
+    return s.w > 0 && s.h > 0 ? s.w / s.h : 16.0f / 9.0f;
+}
+profport::Places profile_places() { return profport::places_here(); }
+// The visible folder's copy of this port's profiles, for the other ports to find (Documents/<PORT>/profiles, one .zip a
+// slot: profport::mirror_name): slot n's written again (or taken away, the slot empty); without access there (Android
+// without all files' access) nothing
+std::string mirror_dir() {
+    const profport::Places at = profile_places();
+    return at.documents.empty() ? std::string() : at.documents + "/" + profport::game_name(SELF_GAME) + "/profiles";
+}
+void profile_mirror(int n) {
+    const std::string dir = mirror_dir();
+    if (dir.empty()) return;
+    const std::string zip = dir + "/" + profport::mirror_name(SELF_GAME, n);
+    if (!is_file(profile_path(n))) {
+        if (is_file(zip)) remove(zip.c_str());
+        return;
+    }
+    if (!make_folders(dir)) return;
+    profile_zip(n, zip);
+}
+// (once a session, at the first load) every slot's copy as its file is: written where it is older or missing
+void profile_mirror_all() {
+    const std::string dir = mirror_dir();
+    if (dir.empty()) return;
+    for (int n = 1; n <= PROFILES_N; n++) {
+        const std::string zip = dir + "/" + profport::mirror_name(SELF_GAME, n);
+        struct stat a, b;
+        const bool has = stat(profile_path(n).c_str(), &a) == 0, copy = stat(zip.c_str(), &b) == 0;
+        if (has != copy || (has && a.st_mtime > b.st_mtime)) profile_mirror(n);
+    }
+}
+std::vector<profport::Found> g_found;  // (touch_profile_find's)
+// A .zip's profile text (this port's entry, or the MHGU port's), "" none
+std::string zip_profile_text(const std::string &path) {
+    Unzip z;
+    std::string text;
+    if (unzip_open(&z, path.c_str()) == UNZIP_OK) {
+        for (int i = 0; i < z.count && text.empty(); i++) {
+            const UnzipEntry *e = &z.entries[i];
+            if (e->dir || (e->flags & 1) || e->size > ZIP_PROFILE_MOST || (strcmp(e->name, ZIP_PROFILE) && strcmp(e->name, "mhgu_profile.txt")))
+                continue;
+            const std::string tmp = in_data("found.tmp");
+            if (unzip_extract(&z, i, tmp.c_str(), nullptr, nullptr) == UNZIP_OK) read_text(tmp, &text);
+            remove(tmp.c_str());
+        }
+    }
+    unzip_close(&z);
+    return text;
+}
+std::string file_profile_text(const std::string &path) {
+    std::string t;
+    struct stat st;
+    return stat(path.c_str(), &st) == 0 && st.st_size <= (off_t)ZIP_PROFILE_MOST && read_text(path, &t) ? t : std::string();
+}
+// A profile's text into slot n, as Import does: another port's converted first; its pictures by name from pic(name, &bytes).
+// what: where it came from (the log). IMPORT_*; the page's line said
+int import_text(int n, std::string text, profport::Game from, const std::function<bool(const std::string &, std::string *)> &pic,
+                const std::string &what) {
+    profport::Converted conv;
+    const bool other = from != profport::GAME_NONE && from != SELF_GAME;
+    if (other) {
+        conv = profport::convert(text, from, SELF_GAME, screen_aspect(), profile_key_known, settings_spanish());
+        text = conv.text;
+    }
+    Layout l;
+    parse_layout(text, &l, false);
+    int why = IMPORT_OK, pics = 0;
+    // (its pictures into the images folder: the same picture there already, or a name nothing has; the profile's lines
+    // with the name it has here)
+    std::vector<std::string> names;
+    auto named = [&](const char *f) {
+        if (f[0] && zip_picture_name(f) && std::find(names.begin(), names.end(), f) == names.end()) names.push_back(f);
+    };
+    for (int i = 0; i < C_COUNT; i++) named(l.image[i]);
+    named(l.knob);
+    for (int k = 0; k < l.wpic_n; k++) named(l.wpic[k].file);
+    const std::string images = images_dir();
+    for (const std::string &name : names) {
+        std::string got, there;
+        if (!pic(name, &got)) continue;  // (named, and not there: left as it is, as a profile whose picture is gone)
+        if (!make_folders(images)) {
+            why = IMPORT_FAILED;
+            break;
+        }
+        std::string stem = name, ext, final_name;
+        const size_t dot = stem.rfind('.');
+        ext = stem.substr(dot), stem.resize(dot);
+        for (int k = 1; k < 100 && final_name.empty(); k++) {
+            const std::string cand = k == 1 ? name : stem + "_" + std::to_string(k) + ext, at = images + "/" + cand;
+            if (!is_file(at)) {
+                if (write_text(at, got)) final_name = cand;
+                else why = IMPORT_FAILED;
+                break;
+            }
+            if (read_text(at, &there) && there == got) final_name = cand;
+        }
+        if (final_name.empty() && why == IMPORT_OK) why = IMPORT_FAILED;
+        if (why != IMPORT_OK) break;
+        pics++;
+        if (final_name != name) {
+            for (int i = 0; i < C_COUNT; i++)
+                if (name == l.image[i]) snprintf(l.image[i], IMAGE_NAME, "%s", final_name.c_str());
+            if (name == l.knob) snprintf(l.knob, IMAGE_NAME, "%s", final_name.c_str());
+            for (int k = 0; k < l.wpic_n; k++)
+                if (name == l.wpic[k].file) snprintf(l.wpic[k].file, IMAGE_NAME, "%s", final_name.c_str());
+            fprintf(stderr, "[touch] profiles: import: the picture %s is %s here (another one had its name)\n", name.c_str(), final_name.c_str());
+        }
+    }
+    if (why == IMPORT_OK) {
+        State &s = g_s;
+        ensure_loaded(s);
+        l.profile = n, l.profile_line = true;
+        if (s.edit || !profile_write(n, l, l.has_hud ? l.hud : nullptr)) why = IMPORT_FAILED;
+        else if (n == s.layout.profile) profile_in_use(s, l, "the settings' Import");  // (the one in use: replaced, as asked)
+    }
+    fprintf(stderr, "[touch] profiles: import into %d from %s%s%s: %s (%d picture(s)%s)\n", n, what.c_str(), other ? ", a profile of " : "",
+            other ? profport::game_name(from) : "", why == IMPORT_OK ? "done" : "failed", pics,
+            other ? (", " + std::to_string(conv.placed) + " controls placed, " + std::to_string(conv.missing.size()) + " without an equivalent").c_str() : "");
+    if (why != IMPORT_OK) {
+        io_say("It couldn't be done. Is the save folder there?");
+    } else if (!other) {
+        io_say("Imported into profile %d", n);
+    } else {
+        char t[600];
+        snprintf(t, sizeof t, T("From %s: %d controls into profile %d."), profport::game_name(from), conv.placed, n);
+        std::string said = t;
+        if (!conv.missing.empty()) {
+            said += std::string(" ") + T("Not in this game:") + " ";
+            for (size_t i = 0; i < conv.missing.size(); i++) said += (i ? ", " : "") + conv.missing[i];
+            said += ".";
+        }
+        g_io_said = said;
+    }
+    return why;
 }
 int touch_profile_import(int n, const std::string &path) {
     if (n < 1 || n > PROFILES_N) return IMPORT_FAILED;
@@ -6242,7 +6646,8 @@ int touch_profile_import(int n, const std::string &path) {
         total += e->size;
         if (zip_escapes(nm)) why = IMPORT_ESCAPES;
         else if (e->flags & 1) why = IMPORT_NOT_PROFILE;
-        else if (!strcmp(nm, ZIP_PROFILE) && !e->dir && prof < 0 && e->size <= ZIP_PROFILE_MOST) prof = i;
+        else if ((!strcmp(nm, ZIP_PROFILE) || !strcmp(nm, "mhgu_profile.txt")) && !e->dir && prof < 0 && e->size <= ZIP_PROFILE_MOST)
+            prof = i;  // (1.2: the MHGU port's too, converted: import_text)
         else if (!strcmp(nm, "images/") && e->dir) continue;
         else if (!strncmp(nm, "images/", 7) && !e->dir && zip_picture_name(nm + 7) && e->size <= ZIP_PICTURE_MOST) pics.push_back(i);
         else why = IMPORT_NOT_PROFILE;
@@ -6259,56 +6664,28 @@ int touch_profile_import(int n, const std::string &path) {
             kind = at == 0 || text[at - 1] == '\n';
         if (why == IMPORT_OK && !kind) why = IMPORT_NOT_PROFILE;
     }
-    Layout l;
-    if (why == IMPORT_OK) {
-        parse_layout(text, &l, false);
-        std::string images = images_dir();
-        if (!pics.empty() && !make_folder(images)) why = IMPORT_FAILED;
-        for (size_t p = 0; p < pics.size() && why == IMPORT_OK; p++) {
-            const char *name = z.entries[pics[p]].name + 7;
-            std::string got, there, part = images + "/import.tmp";
-            if (unzip_extract(&z, pics[p], part.c_str(), nullptr, nullptr) != UNZIP_OK || !read_text(part, &got)) {
-                remove(part.c_str());
-                why = IMPORT_NOT_PROFILE;
-                break;
-            }
-            // (its name in the folder: the same picture there already, or a name nothing has)
-            std::string stem = name, ext, final_name;
-            size_t dot = stem.rfind('.');
-            ext = stem.substr(dot), stem.resize(dot);
-            for (int k = 1; k < 100 && final_name.empty(); k++) {
-                std::string cand = k == 1 ? std::string(name) : stem + "_" + std::to_string(k) + ext;
-                std::string at = images + "/" + cand;
-                if (!is_file(at)) {
-                    if (rename(part.c_str(), at.c_str()) == 0) final_name = cand;
-                    else why = IMPORT_FAILED;
-                    break;
+    if (why == IMPORT_OK) {  // (1.2: this port's or another's, the pictures it names from the .zip's images/)
+        const profport::Game from = profport::game_of_text(text, g_import_hint != profport::GAME_NONE ? g_import_hint
+                                                                 : !strcmp(z.entries[prof].name, "mhgu_profile.txt") ? profport::GAME_GU : SELF_GAME);
+        const std::string part = images_dir() + "/import.tmp";
+        auto pic = [&](const std::string &name, std::string *got) {
+            for (int p : pics)
+                if (name == z.entries[p].name + 7) {
+                    make_folders(images_dir());
+                    const bool ok = unzip_extract(&z, p, part.c_str(), nullptr, nullptr) == UNZIP_OK && read_text(part, got);
+                    remove(part.c_str());
+                    return ok;
                 }
-                if (read_text(at, &there) && there == got) final_name = cand;
-            }
-            remove(part.c_str());
-            if (final_name.empty() && why == IMPORT_OK) why = IMPORT_FAILED;
-            if (why == IMPORT_OK && final_name != name) {  // (the profile's lines with the name it has here)
-                for (int i = 0; i < C_COUNT; i++)
-                    if (!strcmp(l.image[i], name)) snprintf(l.image[i], IMAGE_NAME, "%s", final_name.c_str());
-                if (!strcmp(l.knob, name)) snprintf(l.knob, IMAGE_NAME, "%s", final_name.c_str());
-                fprintf(stderr, "[touch] profiles: import: the picture %s is %s here (another one had its name)\n", name, final_name.c_str());
-            }
-        }
+            return false;
+        };
+        const int r = import_text(n, text, from, pic, path);
+        unzip_close(&z);
+        return r;
     }
     unzip_close(&z);
-    if (why == IMPORT_OK) {
-        State &s = g_s;
-        ensure_loaded(s);
-        l.profile = n, l.profile_line = true;
-        if (s.edit || !profile_write(n, l, l.has_hud ? l.hud : nullptr)) why = IMPORT_FAILED;
-        else if (n == s.layout.profile) profile_in_use(s, l, "the settings' Import");  // (the one in use: replaced, as asked)
-    }
-    fprintf(stderr, "[touch] profiles: import into %d from %s: %s (%d picture(s))\n", n, path.c_str(),
-            why == IMPORT_OK ? "done" : why == IMPORT_ESCAPES ? "turned down, a path goes outside"
-            : why == IMPORT_NOT_PROFILE ? "turned down, not a control profile" : "failed", (int)pics.size());
-    if (why == IMPORT_OK) io_say("Imported into profile %d", n);
-    else if (why == IMPORT_ESCAPES) io_say("That .zip has files that would go outside its folder: it was not imported.");
+    fprintf(stderr, "[touch] profiles: import into %d from %s: %s\n", n, path.c_str(),
+            why == IMPORT_ESCAPES ? "turned down, a path goes outside" : why == IMPORT_NOT_PROFILE ? "turned down, not a control profile" : "failed");
+    if (why == IMPORT_ESCAPES) io_say("That .zip has files that would go outside its folder: it was not imported.");
     else if (why == IMPORT_NOT_PROFILE) io_say("That .zip is not a control profile of this game.");
     else io_say("It couldn't be done. Is the save folder there?");
     return why;
@@ -6340,12 +6717,46 @@ bool touch_profile_said(std::string *out) {
     g_io_said.clear();
     return true;
 }
+int touch_profile_find() {
+    g_found = profport::find(SELF_GAME, profile_places(), zip_profile_text, file_profile_text);
+    fprintf(stderr, "[touch] profiles: %d of the other ports' found\n", (int)g_found.size());
+    for (const profport::Found &f : g_found)
+        fprintf(stderr, "[touch] profiles:   %s (%s)\n", profport::title(f, false).c_str(), f.path.c_str());
+    return (int)g_found.size();
+}
+std::string touch_profile_found_title(int i) {
+    return i >= 0 && i < (int)g_found.size() ? profport::title(g_found[i], settings_spanish()) : std::string();
+}
+std::string touch_profile_found_where(int i) { return i >= 0 && i < (int)g_found.size() ? g_found[i].where : std::string(); }
+int touch_profile_import_found(int n, int i) {
+    if (n < 1 || n > PROFILES_N || i < 0 || i >= (int)g_found.size()) return IMPORT_FAILED;
+    const profport::Found f = g_found[i];
+    if (f.zip) {
+        g_import_hint = f.game;
+        const int r = touch_profile_import(n, f.path);
+        g_import_hint = profport::GAME_NONE;
+        return r;
+    }
+    // (a profile's file in a folder - khorne-ports' of 1.1 -: its pictures in images/ beside it)
+    const std::string text = file_profile_text(f.path), dir = f.path.substr(0, f.path.find_last_of('/'));
+    if (text.empty() || text.find("layout_kind ") == std::string::npos) {
+        io_say("That .zip is not a control profile of this game.");
+        return IMPORT_NOT_PROFILE;
+    }
+    auto pic = [&](const std::string &name, std::string *got) {
+        struct stat st;
+        const std::string at = dir + "/images/" + name;
+        return stat(at.c_str(), &st) == 0 && st.st_size <= (off_t)ZIP_PICTURE_MOST && read_text(at, got);
+    };
+    return import_text(n, text, f.game, pic, f.path);
+}
 bool touch_profile_clear(int n) {
     State &s = g_s;
     ensure_loaded(s);
     if (n < 1 || n > PROFILES_N || n == s.layout.profile || s.edit) return false;
     bool ok = remove(profile_path(n).c_str()) == 0;
     if (ok) fprintf(stderr, "[touch] profiles: profile %d emptied (the settings)\n", n);
+    if (ok) profile_mirror(n);  // (1.2: its copy goes too)
     return ok;
 }
 

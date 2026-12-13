@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cwchar>
 #include <ctime>
 #include <cstdint>
 #include <iterator>
@@ -110,25 +111,30 @@ void QueueEvent(RCtx* ctx, u32 w, int station, int ev) {
     W32(ctx, w + W_QN, n + 1);
 }
 
+// (1.2) UTF-8 text into the game's UTF-16 (max_chars and its final 0), each character as MHXX's font can show it
+// (xpl_xx_fold: no Latin-1 in it; kana and kanji are)
 void PutUtf16(RCtx* ctx, u32 at, const char* s, int max_chars) {
-    int i = 0;
-    for (; i < max_chars && s[i]; ++i) {
-        const u8 c = static_cast<u8>(s[i]);
-        M(ctx, at)[2 * i] = c < 0x80 ? c : '?';
-        M(ctx, at)[2 * i + 1] = 0;
-    }
-    for (; i <= max_chars; ++i) M(ctx, at)[2 * i] = M(ctx, at)[2 * i + 1] = 0;
+    char t[256];
+    xpl_xx_fold_utf8(s, t, sizeof t);
+    xpl_utf8_to_utf16(t, M(ctx, at), max_chars + 1);
 }
-void Utf16ToUtf8(RCtx* ctx, u32 at, int max_chars, char* out, size_t cap) {
-    size_t o = 0;
-    for (int i = 0; i < max_chars && o + 3 < cap; ++i) {
-        const u16 ch = R16(ctx, at + 2 * i);
-        if (!ch) break;
-        if (ch < 0x80) out[o++] = static_cast<char>(ch);
-        else if (ch < 0x800) out[o++] = static_cast<char>(0xc0 | ch >> 6), out[o++] = static_cast<char>(0x80 | (ch & 0x3f));
-        else out[o++] = '?';
-    }
-    out[o] = 0;
+// (1.2) UTF-8 text as MHXX's font can show it, still UTF-8 (xpl_xx_fold)
+void FoldUtf8(const char* s, char* out, size_t cap) { xpl_xx_fold_utf8(s, out, cap); }
+// The game's UTF-16 to UTF-8, whole (1.2: past U+07FF each character was a '?' - Japanese names among them)
+void Utf16ToUtf8(RCtx* ctx, u32 at, int max_chars, char* out, size_t cap) { xpl_utf16_to_utf8(M(ctx, at), max_chars, out, cap); }
+// (tests, 1.2) MH4U_TEST_XPLAY_HUB=<UTF-8>: the hub's message as listed (the game's own left as it is): a hub's name in a
+// script the game can't type here, for the crossplay's names
+void TestHubName(u8* app) {
+#ifdef _WIN32  // (the environment's UTF-16: getenv's is the ANSI page's, where Japanese is '?')
+    const wchar_t* w = _wgetenv(L"MH4U_TEST_XPLAY_HUB");
+    if (w == nullptr || *w == 0) return;
+    char t[200];
+    xpl_utf16_to_utf8(reinterpret_cast<const uint8_t*>(w), static_cast<int>(std::wcslen(w)), t, sizeof t);
+#else
+    const char* t = std::getenv("MH4U_TEST_XPLAY_HUB");
+    if (t == nullptr || *t == 0) return;
+#endif
+    xpl_utf8_to_utf16(t, app + 0x18, 0x1c / 2);
 }
 
 /// What the library's station callback (0x377bxx) leaves for a station that joined / left (local mode).
@@ -220,6 +226,7 @@ void ExeHost(RCtx* ctx, RFunc) {
         std::memcpy(l.a50, M(ctx, w + W_A50), 0x50);
         std::memcpy(l.app, M(ctx, w + W_APP), 0x104);
         std::memcpy(listed_app, l.app, sizeof listed_app);
+        TestHubName(l.app);
         W8(ctx, w + W_LEFT, 0);
         pending = 0x28;
         sess = 1;
@@ -278,7 +285,9 @@ void ExeSearch(RCtx* ctx, RFunc) {
         W32(ctx, e + 0x164, cnt);
         W32(ctx, e + 0x168, mx);
         W32(ctx, e + 0x280, w + W_PIARES + 0x480 * i);  // (the choice: the library's result object of this place)
-        for (int k = 0; k < 0x1f && l.nick[k]; ++k) W8(ctx, e + 0x28c + k, static_cast<u8>(l.nick[k]));
+        char nick[sizeof l.nick];  // (1.2: as MHXX's font can show it)
+        FoldUtf8(l.nick, nick, sizeof nick);
+        for (int k = 0; k < 0x1f && nick[k]; ++k) W8(ctx, e + 0x28c + k, static_cast<u8>(nick[k]));
         W32(ctx, e + 0x2ac + 0x2c, 0x40);
         W32(ctx, e + 0x2ac + 0x30, 0x13);
         W32(ctx, e + 0x2ac + 0x38, 0xfd000000);
@@ -390,6 +399,7 @@ void Step(RCtx* ctx, RFunc original) {
         std::memcpy(l.a50, M(ctx, w + W_A50), 0x50);
         std::memcpy(l.app, M(ctx, w + W_APP), 0x104);
         std::memcpy(listed_app, l.app, sizeof listed_app);
+        TestHubName(l.app);
         xpl_update(&l);
     }
     std::memcpy(ctx->r, regs, sizeof regs);

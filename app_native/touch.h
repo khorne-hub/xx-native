@@ -26,6 +26,9 @@ void touch_set_game_state(const UiGameState& state);
 // MH3U's single screen: the touch screen is shown large over the main one this frame (game_screen.h): the controls it
 // covers are left out, not moved aside
 void touch_set_bottom_menu(bool on);
+// (v12) Whether that is single-screen mode's own touch screen over the main one (game_screen_view), not a finger's
+// place for a menu the game draws on the main screen (game_screen_taps): the Confirm and Back plates stay then
+void touch_set_bottom_game(bool on);
 // (with it) what is shown is MHXX's question band (game_screen_band): the controls over it are drawn and keep their
 // fingers; a finger on the band where no control is goes to the game
 void touch_set_bottom_soft(bool on);
@@ -40,6 +43,9 @@ void touch_item_key(int dir);
 // (a hunter played in a quest): the key or the button is theirs then
 bool touch_art_key(int k);
 bool touch_arts_live();
+// (1.2) Buttons on the screen's Item wheel and Use the item picked on the wheel (item_wheel_ui.h)
+bool touch_item_wheel_on();
+bool touch_item_wheel_use();
 // A mouse's left click at click_ns (its event's timestamp) whose finger (SDL makes one of each left click, just before it)
 // landed on the game's picture: no touch control there, not the touch screen's corner. Once a click: it forgets it
 bool touch_mouse_click_on_picture(Uint64 click_ns);
@@ -114,3 +120,11 @@ bool touch_profile_export_app(int n);
 void touch_profile_import_wait(int n);
 void touch_profile_import_poll();
 bool touch_profile_said(std::string *out);
+// (1.2) Control profiles of the other ports (MHGU, MHXX, MH4U, MH3U) on this device (profile_port.h: the copies each one
+// keeps in Documents/<PORT>/profiles, the .zip files their Export made, khorne-ports' of 1.1): looked for again, how many;
+// one's line ("MHGU · Profile 2 · Bow") and folder; one imported into slot n, converted, its pictures too (IMPORT_*). A
+// .zip of another port's chosen with Import is converted as well. What had no equivalent here, touch_profile_said
+int touch_profile_find();
+std::string touch_profile_found_title(int i);
+std::string touch_profile_found_where(int i);
+int touch_profile_import_found(int n, int i);

@@ -13,6 +13,7 @@
 #include "settings_panel.h"
 #include "settings_pc.h"
 #include "ui.h"
+#include "touch.h"  // (tests, 1.2: PROFILEOTHER, PROFILEZIP)
 
 void pc_net_start() {
     pc_discord_start();
@@ -193,6 +194,29 @@ void live_steps(unsigned, SDL_Window* window) {
             finger_x = static_cast<float>(std::atof(a.c_str())), finger_y = static_cast<float>(std::atof(b.c_str()));
             finger(true, finger_x, finger_y);
             finger_up = frame + static_cast<Uint64>(std::max(2, std::atoi(c.c_str())));
+        } else if (what == "PROFILEOTHER" || what == "PROFILEZIP") {
+            // (tests, 1.2) PROFILEOTHER <slot> [found]: the settings' Import from another game - the other ports' profiles
+            // looked for, the found one imported into the slot; PROFILEZIP <slot> <path>: Import's .zip (another port's too)
+            if (what == "PROFILEZIP") {
+                touch_profile_import(std::atoi(a.c_str()), line.substr(line.find(b, 11)));
+            } else {
+                const int found = touch_profile_find();
+                if (!b.empty() && std::atoi(b.c_str()) >= 0 && std::atoi(b.c_str()) < found)
+                    touch_profile_import_found(std::atoi(a.c_str()), std::atoi(b.c_str()));
+            }
+            std::string said;
+            if (touch_profile_said(&said)) std::fprintf(stderr, "[app] test (live): %s: %s\n", what.c_str(), said.c_str());
+        } else if (what == "FINGER") {  // FINGER down|move|up <x> <y>: a second finger, held until its up (tests: 1.2)
+            std::string c;
+            w >> c;
+            SDL_Event e{};
+            e.type = a == "down" ? SDL_EVENT_FINGER_DOWN : a == "up" ? SDL_EVENT_FINGER_UP : SDL_EVENT_FINGER_MOTION;
+            e.tfinger.timestamp = SDL_GetTicksNS();
+            e.tfinger.touchID = 7, e.tfinger.fingerID = 78;
+            e.tfinger.x = static_cast<float>(std::atof(b.c_str())), e.tfinger.y = static_cast<float>(std::atof(c.c_str()));
+            e.tfinger.pressure = a == "up" ? 0.0f : 1.0f;
+            e.tfinger.windowID = SDL_GetWindowID(window);
+            SDL_PushEvent(&e);
         } else if (what == "MENU") {
             ui_open_settings();
             pc_settings_test_page(a);

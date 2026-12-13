@@ -2872,6 +2872,31 @@ private:
             return;
         }
         const std::vector<std::pair<u32, u32>> moved = MovedRows(t, first, last, memory);
+        if (!moved.empty() && KeepWholeTarget()) {
+            // (v12) Some of its rows changed since they were drawn: the game gave the target's memory to something else,
+            // and none of it is written back, not even the rows that hash as they did then. The game puts the same file at
+            // the same place again: MHXX draws a picture of the top screen into an RGB565 target in its heap (512x256, 240
+            // rows) as a quest ends, and back in the village loads the village's textures where it was, the same bytes as
+            // before the quest in some rows. Those rows hashed unchanged, the quest's picture went over them, and the
+            // village's ground, walls and sky came out as coloured noise (Discord 1581345982015082677, xx-native #27:
+            // "120 of its rows kept" and "64 of its rows kept", each at the village's first frames, just before the
+            // player's screenshot). Nothing of the target reaches memory then (it is newer there), and its image loads
+            // again from memory if it is drawn into or read later. MH4N_WRITEBACK_KEEP=rows: only the rows that changed
+            // are kept, as in 1.1.
+            u32 changed = 0;
+            for (const auto& [lo, hi] : moved) changed += hi - lo;
+            const StaleWhy why(*this, "its memory given to something else");
+            MarkStale(t, t.paddr + offset, t.paddr + offset + bytes);
+            frame_.writeback_kept_rows += last - first;
+            if (moved_writebacks_told_ < 40) {  // (the first 40)
+                ++moved_writebacks_told_;
+                MH4N_LOG(Info, kLog,
+                         "write-back {} {:08x} {}x{} fmt {} rows {}-{}: {} of its rows changed since they were drawn (the "
+                         "game gave its memory to something else): none of them written back",
+                         t.depth ? "depth" : "colour", t.paddr, t.width, t.height, t.format, first, last, changed);
+            }
+            return;
+        }
         ++frame_.writebacks;
         ++frame_.writeback_cause[static_cast<u32>(writeback_cause_)];
         frame_.writeback_kb += bytes / 1024;
@@ -2938,6 +2963,15 @@ private:
         static const bool on = [] {
             const char* v = std::getenv("MH4N_WRITEBACK_KEEP");
             return v == nullptr || *v != '0';
+        }();
+        return on;
+    }
+    // (v12) A target some of whose rows changed is not written back at all (WriteBack); MH4N_WRITEBACK_KEEP=rows: only
+    // those rows are kept, the rest written (1.1)
+    static bool KeepWholeTarget() {
+        static const bool on = [] {
+            const char* v = std::getenv("MH4N_WRITEBACK_KEEP");
+            return v == nullptr || std::string_view(v) != "rows";
         }();
         return on;
     }

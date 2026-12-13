@@ -63,6 +63,8 @@ bool game_screen_band() {  // (the question band and the quest's map: the touch 
     return g_on && (g_place == 5 || g_place == 6) && (g_want || g_shown > 0.f);
 }
 
+bool game_screen_talk() { return g_on && g_place == 4 && (g_want || g_shown > 0.f); }
+
 bool game_screen_taps(const SDL_FRect& top, SDL_FRect* rect) {
     g_taps = false;
     if (!g_on || top.w <= 0 || top.h <= 0) return false;

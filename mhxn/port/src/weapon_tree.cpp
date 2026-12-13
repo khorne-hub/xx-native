@@ -590,6 +590,19 @@ bool IsXx() {
     return xx_tree::A != nullptr;
 }
 
+std::vector<std::string> XxItemNames(bool (*read)(const std::string& path, std::vector<std::uint8_t>* out), int language) {
+    using namespace xx_tree;
+    static const char* const kLang[6] = {"jpn", "eng", "fre", "spa", "ger", "ita"};
+    const int l = version == 3 && language >= 1 && language <= 5 ? language : 0;
+    const std::string lang = version == 3 ? kLang[l == 0 ? 1 : l] : "jpn";
+    Bytes d;
+    if (!read("table/itemData_" + lang + ".gmd", &d)) return {};
+    std::vector<std::string> texts = GmdTexts(d), names;
+    if (spanish_patch) SpanishPatchTexts(&texts);
+    for (std::size_t i = 0; i < texts.size(); i += 2) names.push_back(Trim(texts[i]));  // (two texts an item: its name, its line)
+    return names;
+}
+
 bool LoadXx(bool (*read)(const std::string& path, std::vector<std::uint8_t>* out), int language) {
     using namespace xx_tree;
     // (MHXX: table/<file>, the texts _jpn whatever the translation; Generations: its language's, from 1 eng)

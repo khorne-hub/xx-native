@@ -26,17 +26,27 @@ struct MhxxItemsVersion {
     u32 play_sound;     // (kind, sound): the interface's sounds (kind 0)
     u32 may_pick;       // the hunter's virtual (a byte offset in its vtable): (hunter, 1) nonzero, it may pick an item
     u32 item_slot;      // u16 of the hunter: its selected pouch slot (for the log)
+    // (1.2, the item wheel) the pouch's object is ui_check's: its slots from +0x12, 4 bytes each (u16 the item, s16 how
+    // many; 0x28 the bar's empty place); the next slot the bar stops on (hunter, slot, 0 to the right / 1 to the left:
+    // the bar's own step's 0x00a5cfb0), the hunter's u32 whose bits 1 and 2 are the bar's turn, the pouch's slots
+    u32 next_slot;
+    u32 turn;
+    int slots;
 };
 constexpr MhxxItemsVersion MHXX_ITEMS_VERSIONS[] = {
     // XX v1.4
-    {MHXX_PROGRAM, 0x00AF2438, 0x00d3bca8, 0x00aefb84, 0x0025b1e0, 0x00d3b2c8, 0x00a56280, 0x00182538, 0x224, 0x2e98},
+    {MHXX_PROGRAM, 0x00AF2438, 0x00d3bca8, 0x00aefb84, 0x0025b1e0, 0x00d3b2c8, 0x00a56280, 0x00182538, 0x224, 0x2e98,
+     0x00a5cfb0, 0x21b4, 50},
     // XX v1.4 with the Spanish patch (v1.4's addresses; its code size is another: its text runs on to the patch's own
     // code past .text)
-    {MHXX_PROGRAM, 0x00AF3000, 0x00d3bca8, 0x00aefb84, 0x0025b1e0, 0x00d3b2c8, 0x00a56280, 0x00182538, 0x224, 0x2e98},
+    {MHXX_PROGRAM, 0x00AF3000, 0x00d3bca8, 0x00aefb84, 0x0025b1e0, 0x00d3b2c8, 0x00a56280, 0x00182538, 0x224, 0x2e98,
+     0x00a5cfb0, 0x21b4, 50},
     // XX v1.0
-    {MHXX_PROGRAM, 0x00AE5700, 0x00d2e0f8, 0x00ae223c, 0x0025b160, 0x00d2d640, 0x00a49780, 0x001824bc, 0x224, 0x2e98},
+    {MHXX_PROGRAM, 0x00AE5700, 0x00d2e0f8, 0x00ae223c, 0x0025b160, 0x00d2d640, 0x00a49780, 0x001824bc, 0x224, 0x2e98,
+     0x00a504b0, 0x21b4, 50},
     // Generations v1.0
-    {MHGEN_PROGRAM, 0x00B1EC0C, 0x00da5588, 0x00afeb30, 0x00283430, 0x00da4458, 0x00a79bbc, 0x0018b13c, 0x228, 0x2c30},
+    {MHGEN_PROGRAM, 0x00B1EC0C, 0x00da5588, 0x00afeb30, 0x00283430, 0x00da4458, 0x00a79bbc, 0x0018b13c, 0x228, 0x2c30,
+     0x00a81014, 0x201c, 48},
 };
 constexpr u32 MHXX_ACTION_ITEM_LEFT = 0x43, MHXX_ACTION_ITEM_RIGHT = 0x44;
 constexpr u32 MHXX_SOUND_ITEM_TURN = 7;
@@ -108,6 +118,36 @@ void MhxxItemBarStep(RCtx* ctx) {
     }
     CallGame(ctx, v.press_action, {hunter, dir > 0 ? MHXX_ACTION_ITEM_RIGHT : MHXX_ACTION_ITEM_LEFT});
     CallGame(ctx, v.play_sound, {0, MHXX_SOUND_ITEM_TURN});
+}
+
+/// (1.2) Once a frame (MhxxFrameTiming, after the bar's step): the app's item wheel's (hooks.cpp WheelFrame), while the
+/// bar is on the screen: the pouch read, a pick put on the bar as the bar's own step puts a turn (its slot, its turn's
+/// bit, the interface's sound), under the same questions the panel and the handler ask.
+void MhxxItemWheelStep(RCtx* ctx) {
+    if (mhxx_items == nullptr || Xx::State().item_bar_shown != 1) return;
+    const MhxxItemsVersion& v = *mhxx_items;
+    const u32 players = rd32(ctx, v.splayer);
+    const u32 hunter = MhxxHeap(players) ? CallGame(ctx, v.local_player, {players}) : 0;
+    const u32 pouch = rd32(ctx, v.ui_check);
+    if (!MhxxHeap(hunter) || !MhxxHeap(pouch)) return;
+    WheelSide g;
+    g.slots = v.slots, g.empty = 0x28, g.selected = static_cast<int>(rd16(ctx, hunter + v.item_slot));
+    g.read = [&](int i, u16* id, s16* n) {
+        *id = rd16(ctx, pouch + 0x12 + 4 * static_cast<u32>(i));
+        *n = static_cast<s16>(rd16(ctx, pouch + 0x14 + 4 * static_cast<u32>(i)));
+    };
+    g.next = [&](int i) { return static_cast<int>(CallGame(ctx, v.next_slot, {hunter, static_cast<u32>(i), 0}) & 0xffff); };
+    g.may = [&]() {
+        const u32 check = rd32(ctx, v.ui_check);
+        return MhxxHeap(check) && CallGame(ctx, v.ui_allows, {check}) != 0 && MhxxItemHunter(ctx) == hunter;
+    };
+    g.language = [&]() { return HuntAids::LanguageNow(ctx); };
+    g.write = [&](int i, bool right) {
+        wr16(ctx, hunter + v.item_slot, static_cast<u16>(i));
+        wr32(ctx, hunter + v.turn, rd32(ctx, hunter + v.turn) | (right ? 2u : 4u));
+        CallGame(ctx, v.play_sound, {0, MHXX_SOUND_ITEM_TURN});
+    };
+    WheelFrame(g);
 }
 
 /// CurrentGameState's part (the app's thread): whether the hooks turn the bar, and the quick items as the option says.

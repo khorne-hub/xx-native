@@ -97,6 +97,7 @@ enum Bind {
     BIND_ITEM_RIGHT, BIND_COMBO1, BIND_COMBO15 = BIND_COMBO1 + 14,
     // (MHXX, Generations) the Hunter Arts' buttons, and a Prowler's support moves on them (touch_art_key): Z, X and C
     BIND_ART1, BIND_ART8 = BIND_ART1 + 7,
+    BIND_ITEM_WHEEL,  // (1.2: held, the item wheel: item_wheel_ui.h)
 #ifndef __ANDROID__
     // (the PC's own, pc/pc_input.h: the list of the controls, the touch screen's item shortcuts - the quest's item
     // panel's four - and the town's four actions of its touch screen; the chat's key is [Controls] ChatKey, pc_net.h)
@@ -112,6 +113,7 @@ inline constexpr const char* kBindNames[BINDS] = {
     "Combo6Key", "Combo7Key", "Combo8Key", "Combo9Key", "Combo10Key", "Combo11Key", "Combo12Key", "Combo13Key",
     "Combo14Key", "Combo15Key", "HunterArt1", "HunterArt2", "HunterArt3", "SupportMove4", "SupportMove5", "SupportMove6",
     "SupportMove7", "SupportMove8",
+    "ItemWheelKey",
 #ifndef __ANDROID__
     "ControlsList", "TouchItem1", "TouchItem2", "TouchItem3", "TouchItem4", "GuildCards", "Gestures", "Friends",
     "HuntersForHire",

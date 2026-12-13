@@ -33,6 +33,7 @@
 #include "pc_display.h"  // (MH4U for PC: its own rows, pc/settings_pc.inc)
 #include "pc_hdr.h"
 #include "settings_pc.h"
+#include "pc_update.h"  // (1.2: the in-app update, pc/settings_pc_update.inc)
 #endif
 #include <strings.h>
 
@@ -46,6 +47,7 @@
 #include <cstring>
 #include <functional>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -199,11 +201,14 @@ const TouchButton TOUCH_BUTTONS[] = {
     {"map_button", "Map button", true, 0},  // (1.0.2: shows and hides the map on the main screen)
     {"weapon_tree", "Weapon tree button", true, 0},  // (1.0.2: the Smithy's, after the Lock-on button's as in the MHGU port)
     {"arts", "Hunter Arts and support moves", true, 0},  // (MHXX: touch.cpp C_ART1.., the game's own panels' taps)
+    {"arts_pad", "Hunter Arts with a controller", false, 0},  // (1.2: touch.cpp arts_alone, with the controls hidden)
     {"menu_ab", "Confirm and Back in menus", true, 2},  // (v11, E2: touch.cpp menu_ab_*, with the touch screen hidden)
     {"stick", "Movement stick", true, 0},
     {"floating_stick", "Floating stick", false, 3},
     {"stick_run", "Run with the stick", true, 0},
     {"auto_run", "Auto-run button", false, 0},  // (1.1, A15: touch.cpp TB_AUTORUN, the MHGU port's AutoRunButton)
+    {"item_wheel", "Item wheel", false, 0},  // (1.2: item_wheel_ui.h, the MHGU port's ItemWheel)
+    {"item_wheel_use", "Use the item picked on the wheel", false, 0},
     {"select", "SELECT in hunts", false, 0},
     {"dpad", "D-pad in hunts", false, 0},           {"ranged", "Layout for bows and bowguns", true, 1},
     {"fire", "Fire / shoot", true, 1},              {"second", "Reload / melee", true, 1},
@@ -253,8 +258,8 @@ struct Draft {
     // [Colour] (colour_filter.h, Graphics & Audio > Colour): every one 0, the screens as the game draws them
     int hue = 0, temperature = 0, tint = 0, brightness = 0, contrast = 0, saturation = 0, gamma = 0;
     int vignette = 0;  // (v11, B6: [Colour] Vignette 0..100, vignette.h; not in the colour presets)
-    bool heat_high = false;
-    int stats_size = 0;  // (v11: [Graphics] FpsCounterSize, 0 medium, 1 small, 2 large: as the MHGU port's StatsSize)  // (v11, B8: heat_limit.txt "high", a device with a fan: app_settings.h app_heat_high)
+    int heat_limit = 0;  // (v11, B8; 1.2: heat_limit.txt, HEAT_NORMAL, HEAT_HIGH or HEAT_NONE: app_settings.h app_heat_limit)
+    int stats_size = 0;  // (v11: [Graphics] FpsCounterSize, 0 medium, 1 small, 2 large: as the MHGU port's StatsSize)
     bool stats = false, shadows = true, reverb = true;
     bool mipmaps = true;  // [Graphics] Mipmaps: the textures' own smaller levels for what is far (the renderer's, app_live)
     bool rec_audio = false;  // (1.0.2) [Audio] ScreenRecording: the sound through the phone's usual path (android_main.cpp)
@@ -330,6 +335,7 @@ struct Draft {
 #ifndef __ANDROID__
     PcDraft pc;  // (MH4U for PC's own: pc/settings_pc.h)
 #endif
+    int wheel_pad = 0;  // (1.2) [Controls] ItemWheelPad: the item wheel's controller button (controls.h kComboPadKeys)
     bool operator==(const Draft&) const = default;
 };
 // What each mod holds, as last read (the draft keeps only their order and switches), and the cheats' names in the order
@@ -418,9 +424,11 @@ int index_of(const char* const (&keys)[N], const std::string& value) {
 // (Page: a page one level down from a section's, State::at; MENU.md)
 enum class View { Main, Page, Buttons, ComboEdit, Keyboard, CloseChanges, Restart, Exit, Reset, RemoveDriver, RemoveMod, RemoveCheat,
                   Conflicts, PadList, PadMap, OpenSite, OpenDiscord, Profiles, ProfileSlot,
+                  ProfileOther,  // (1.2: a profile of another port's into the slot: profile_other_rows)
                   ColourPreset,  // (1.0.2: Graphics & Audio > Colour > Preset n)
                   Keybinds, KeyCapture, PadCapture, Chat, Friends, ChatOn,  // (the chat's: settings_chat.inc)
                   Verify,  // (System > Your game > Verify game files: verify_rows)
+                  Update,  // (1.2, a PC: System > Check now, the in-app update: pc/settings_pc_update.inc)
                   ModsOnline };  // (1.1: mods or cheats on, before a room or a hub: mods_ask)
 // View::Buttons opened from the Controller rows (playing with a controller): its combined buttons alone, as the MHGU
 // port's where there are no touch controls
@@ -451,6 +459,8 @@ struct Row {
     std::function<void(int)> adjust;
     std::function<void()> activate;
     std::function<void()> remove;          // a picker's remembered choice: the x at its right takes it out of the list
+                                           // (1.2: a list's search, whose x clears it; its value left of the x)
+    bool pager = false;                    // (1.2, a number) a long list's pages: < and > for - and +, not repeated
 };
 // The text being typed (View::Keyboard): the keys a filter lets in, at most `capacity` bytes; commit takes it (or
 // says why not, and the view stays)
@@ -1021,7 +1031,7 @@ Draft load() {
         d.contrast = colour.contrast, d.saturation = colour.saturation, d.gamma = colour.gamma;
     }
     d.vignette = std::clamp(app_setting_int("Colour", "Vignette", 0), 0, kVignetteMax);
-    d.heat_high = app_heat_high();
+    d.heat_limit = app_heat_limit();
     d.screen_shown = ui_bottom_wanted();  // (as it is now: its button on the screen changes it too)
     d.layout = std::max(0, index_of(LAYOUT_KEYS, app_setting("Display", "Layout", "overlay")));
     d.layout_before = std::clamp(index_of(LAYOUT_KEYS, app_setting("Display", "LayoutBefore", "overlay")), 0, 2);
@@ -1074,6 +1084,7 @@ Draft load() {
         d.combo_pad[k] = controls_combo_pad_value(app_setting("Controls", ("Combo" + std::to_string(k + 1) + "Pad").c_str(), "None"));
     for (int k = 0; k < kArtPads; k++)
         d.art_pad[k] = controls_combo_pad_value(app_setting("Controls", ("Art" + std::to_string(k + 1) + "Pad").c_str(), "None"));
+    d.wheel_pad = controls_combo_pad_value(app_setting("Controls", "ItemWheelPad", "None"));
     d.nick = app_setting("Network", "Nickname");
     d.address = app_setting("Network", "Address");
     d.password = app_setting("Network", "Password");
@@ -1273,7 +1284,7 @@ bool save() {
         }
     }
     if (d.vignette != o.vignette) app_setting_set_int("Colour", "Vignette", d.vignette);
-    if (d.heat_high != o.heat_high) app_heat_high_store(d.heat_high);  // (its own file: the builder's screen writes it too)
+    if (d.heat_limit != o.heat_limit) app_heat_limit_store(d.heat_limit);  // (its own file: the builder's screen writes it too)
     app_setting_set("Interface", "PauseInBackground", d.pause_background ? "on" : "off");
     app_setting_set("Interface", "Updates", d.updates ? "on" : "off");
     app_setting_set("Interface", "PauseInMenu", d.pause_menu ? "on" : "off");
@@ -1302,6 +1313,7 @@ bool save() {
         app_setting_set("Controls", ("Combo" + std::to_string(k + 1) + "Pad").c_str(), controls_combo_pad_key(d.combo_pad[k]));
     for (int k = 0; k < kArtPads; k++)
         app_setting_set("Controls", ("Art" + std::to_string(k + 1) + "Pad").c_str(), controls_combo_pad_key(d.art_pad[k]));
+    app_setting_set("Controls", "ItemWheelPad", controls_combo_pad_key(d.wheel_pad));
     {
         char sens[16];
         std::snprintf(sens, sizeof sens, "%.1f", d.gyro_sens / 10.0f);
@@ -2540,6 +2552,131 @@ void reset_multiplayer_join_10() {
 }
 MENU_ENTRY("multiplayer/join", 10, rows_multiplayer_join_10, reset_multiplayer_join_10);
 MENU_ENTRY("multiplayer/join", 20, lan_rows);
+// (1.2) The public rooms' and the hubs' lists, long ones whole: 1.1 showed the first 40 alone, and a player saw a third
+// of some 120 rooms (Discord 1581412385300938822). Over the list a search (part of a room's name or of its host's, in
+// any case), Show (all, with a free place, without a password, both) and the list's pages of LIST_PAGE: < and > on the
+// page's row (a controller's left and right; a tap on the row, the next page), its number and how many pages; the same
+// row under the list. Kept while the app runs; a list that got shorter shows its last page
+constexpr int LIST_PAGE = 10;
+enum { LIST_ALL, LIST_FREE, LIST_OPEN, LIST_FREE_OPEN };
+struct ListView {
+    std::string query;
+    int filter = LIST_ALL;
+    int page = 0;
+};
+ListView g_rooms_view, g_hubs_view;
+bool has_text(const std::string& text, const std::string& part) {  // (ASCII's letters in any case: "Hub", "hub")
+    auto low = [](char c) { return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c; };
+    return std::search(text.begin(), text.end(), part.begin(), part.end(), [&](char a, char b) { return low(a) == low(b); }) !=
+           text.end();
+}
+bool list_keeps(const ListView& v, const std::string& name, const std::string& host, bool free, bool locked) {
+    if ((v.filter == LIST_FREE || v.filter == LIST_FREE_OPEN) && !free) return false;
+    if ((v.filter == LIST_OPEN || v.filter == LIST_FREE_OPEN) && locked) return false;
+    return v.query.empty() || has_text(name, v.query) || has_text(host, v.query);
+}
+int list_pages(int kept) { return std::max(1, (kept + LIST_PAGE - 1) / LIST_PAGE); }
+// The page's row (id: the list's). The one under the list (under) takes the focus to the one over it, where the new page
+// begins; a tap on either, the next page
+void list_pager(std::vector<Row>& r, ListView& v, const std::string& id, bool hubs, int kept, bool under) {
+    const int pages = list_pages(kept);
+    if (pages < 2) return;
+    const int first = v.page * LIST_PAGE + 1, last = std::min(kept, first + LIST_PAGE - 1);
+    Row row;
+    row.id = id + (under ? ".page2" : ".page");
+    row.title = fmt(hubs ? en_es("Hubs %d-%d of %d", "Hubs %d-%d de %d") : en_es("Rooms %d-%d of %d", "Salas %d-%d de %d"), first,
+                    last, kept);
+    row.value = fmt("%d / %d", v.page + 1, pages);
+    row.number = true, row.pager = true;
+    row.help = en_es("The page before and the page after: < and >, or left and right on a controller. A tap on the row: the next page.",
+                     "La página anterior y la siguiente: < y >, o izquierda y derecha en el mando. Un toque en la fila: la siguiente.");
+    ListView* p = &v;
+    const std::string top = id + ".page";
+    row.adjust = [p, pages, under, top](int d) {
+        p->page = (p->page + d + pages) % pages;
+        if (under) focus(top);
+    };
+    row.activate = [p, pages, top]() {
+        p->page = (p->page + 1) % pages;
+        focus(top);
+    };
+    r.push_back(std::move(row));
+}
+// Over the list (listed: how many the answer has; kept: how many the search and Show keep): the search, Show and the
+// page's row, or why nothing is shown. The first of the page's
+int list_tools(std::vector<Row>& r, ListView& v, const std::string& id, bool hubs, int listed, int kept) {
+    v.page = std::clamp(v.page, 0, list_pages(kept) - 1);
+    if (!listed) return 0;
+    ListView* p = &v;
+    Row find;
+    find.id = id + ".search", find.title = en_es("Search", "Buscar");
+    find.value = v.query.empty() ? std::string(en_es("Name or host", "Nombre o anfitrión")) : v.query;
+    find.ink = v.query.empty() ? touch_look().dim : touch_look().glow;
+    find.arrow = true;
+    find.help = hubs ? en_es("Shows only the hubs whose name, or their host's, has what you type: part of it is enough, in any case. "
+                             "Its x, or Clear on the keyboard, shows them all again.",
+                             "Muestra solo los hubs cuyo nombre, o el de su anfitrión, tiene lo que escribes: basta una parte, en "
+                             "mayúsculas o minúsculas. Su x, o Vaciar en el teclado, los muestra todos otra vez.")
+                     : en_es("Shows only the rooms whose name, or their host's, has what you type: part of it is enough, in any case. "
+                             "Its x, or Clear on the keyboard, shows them all again.",
+                             "Muestra solo las salas cuyo nombre, o el de su anfitrión, tiene lo que escribes: basta una parte, en "
+                             "mayúsculas o minúsculas. Su x, o Vaciar en el teclado, las muestra todas otra vez.");
+    const std::string hint = hubs ? en_es("Part of a hub's name or of its host's.", "Parte del nombre de un hub o de su anfitrión.")
+                                  : en_es("Part of a room's name or of its host's.", "Parte del nombre de una sala o de su anfitrión.");
+    find.activate = [p, hint]() {
+        open_keyboard(en_es("Search", "Buscar"), p->query, KB_ANY, 48, hint, [p](const std::string& typed, std::string&) {
+            p->query = typed;
+            p->page = 0;
+            return true;
+        });
+    };
+    if (!v.query.empty())
+        find.remove = [p]() {
+            p->query.clear();
+            p->page = 0;
+        };
+    r.push_back(std::move(find));
+    const std::vector<std::string> names =
+        hubs ? std::vector<std::string>{en_es("All the hubs", "Todos los hubs"), en_es("With a free place", "Con lugar libre"),
+                                        en_es("Without a password", "Sin contraseña"),
+                                        en_es("Free place, no password", "Con lugar y sin contraseña")}
+             : std::vector<std::string>{en_es("All the rooms", "Todas las salas"), en_es("With a free place", "Con lugar libre"),
+                                        en_es("Without a password", "Sin contraseña"),
+                                        en_es("Free place, no password", "Con lugar y sin contraseña")};
+    Row show;
+    show.id = id + ".filter", show.title = en_es("Show", "Mostrar");
+    show.value = names[std::clamp(v.filter, 0, (int)names.size() - 1)];
+    if (v.filter != LIST_ALL) show.ink = touch_look().glow;
+    show.help = hubs ? en_es("All the hubs, or only those with a free place, without a password, or both.",
+                             "Todos los hubs, o solo los que tienen lugar libre, no tienen contraseña, o las dos cosas.")
+                     : en_es("All the rooms, or only those with a free place, without a password, or both.",
+                             "Todas las salas, o solo las que tienen lugar libre, no tienen contraseña, o las dos cosas.");
+    show.adjust = [p](int d) {
+        p->filter = (p->filter + d + 4) % 4;
+        p->page = 0;
+    };
+    Row copy = show;
+    show.menu = true;
+    show.activate = [copy, names, p]() {
+        choices(copy, names, p->filter, [p](int f) {
+            p->filter = f;
+            p->page = 0;
+        });
+    };
+    r.push_back(std::move(show));
+    if (!kept) {
+        note(r, id + ".none",
+             hubs ? en_es("No hub matches the search and Show.", "Ningún hub coincide con la búsqueda y Mostrar.")
+                  : en_es("No room matches the search and Show.", "Ninguna sala coincide con la búsqueda y Mostrar."),
+             touch_look().dim);
+        return 0;
+    }
+    if (kept < listed && list_pages(kept) < 2)  // (some left out, all on one page: how many)
+        note(r, id + ".kept", fmt(hubs ? en_es("%d of %d hubs.", "%d de %d hubs.") : en_es("%d of %d rooms.", "%d de %d salas."), kept, listed),
+             touch_look().dim);
+    list_pager(r, v, id, hubs, kept, false);
+    return v.page * LIST_PAGE;
+}
 void rows_multiplayer_join_30(std::vector<Row>& r) {
     Draft& c = s.draft;
     header(r, "net.lobby.head", tr("Public rooms"));
@@ -2576,11 +2713,18 @@ void rows_multiplayer_join_30(std::vector<Row>& r) {
                  theme().warn);
     }
     if (!answered || !lobby.list.ok) return;
-    int shown = 0;
-    for (const rooms::LobbyRoom& room : lobby.list.rooms) {
-        if (++shown > 40) break;
+    // (1.2) every room, a page at a time, as the search and Show keep them (list_tools)
+    const std::vector<rooms::LobbyRoom>& all = lobby.list.rooms;
+    std::vector<int> kept;
+    for (int i = 0; i < (int)all.size(); i++)
+        if (list_keeps(g_rooms_view, all[i].name.empty() ? all[i].address : all[i].name, all[i].owner,
+                       !all[i].max_players || all[i].players.size() < all[i].max_players, all[i].password))
+            kept.push_back(i);
+    const int from = list_tools(r, g_rooms_view, "net.lrooms", false, (int)all.size(), (int)kept.size());
+    for (int k = from; k < (int)kept.size() && k < from + LIST_PAGE; k++) {
+        const rooms::LobbyRoom& room = all[kept[k]];
         Row row;
-        row.id = "net.lroom." + std::to_string(shown), row.title = room.name.empty() ? room.address : room.name;
+        row.id = "net.lroom." + std::to_string(kept[k] + 1), row.title = room.name.empty() ? room.address : room.name;
         row.value = fmt("%d / %d", (int)room.players.size(), (int)room.max_players);
         if (room.password) row.value = std::string(tr("Password")) + "  " + row.value;
         if (!room.preferred) row.ink = touch_look().dim;
@@ -2608,6 +2752,7 @@ void rows_multiplayer_join_30(std::vector<Row>& r) {
         };
         r.push_back(std::move(row));
     }
+    list_pager(r, g_rooms_view, "net.lrooms", false, (int)kept.size(), true);
 }
 void reset_multiplayer_join_30() { s.draft.lobby = defaults().lobby; }
 MENU_ENTRY("multiplayer/join", 30, rows_multiplayer_join_30, reset_multiplayer_join_30);
@@ -2851,11 +2996,18 @@ void rows_multiplayer_hubs_20(std::vector<Row>& r) {
              touch_look().dim);
         return;
     }
-    int shown = 0;
-    for (const hubs::Hub& hub : got.list.hubs) {
-        if (++shown > 40) break;
+    // (1.2) every hub, a page at a time, as the search and Show keep them (list_tools)
+    const std::vector<hubs::Hub>& all = got.list.hubs;
+    std::vector<int> kept;
+    for (int i = 0; i < (int)all.size(); i++)
+        if (list_keeps(g_hubs_view, all[i].name.empty() ? all[i].host : all[i].name, all[i].host, all[i].players < all[i].slots,
+                       all[i].password))
+            kept.push_back(i);
+    const int from = list_tools(r, g_hubs_view, "net.hublist", true, (int)all.size(), (int)kept.size());
+    for (int k = from; k < (int)kept.size() && k < from + LIST_PAGE; k++) {
+        const hubs::Hub& hub = all[kept[k]];
         Row row;
-        row.id = "net.hub." + std::to_string(shown), row.title = hub.name.empty() ? hub.host : hub.name;
+        row.id = "net.hub." + std::to_string(kept[k] + 1), row.title = hub.name.empty() ? hub.host : hub.name;
         row.value = fmt("%d / %d", (int)hub.players, (int)hub.slots);
         if (hub.password) row.value = std::string(tr("Password")) + "  " + row.value;
         if (hub.players >= hub.slots) row.ink = touch_look().dim;
@@ -2882,6 +3034,7 @@ void rows_multiplayer_hubs_20(std::vector<Row>& r) {
         };
         r.push_back(std::move(row));
     }
+    list_pager(r, g_hubs_view, "net.hublist", true, (int)kept.size(), true);
 }
 MENU_ENTRY("multiplayer/hubs", 20, rows_multiplayer_hubs_20);
 
@@ -3874,6 +4027,19 @@ void reset_controls_pad_80() {
     for (int k = 0; k < kArtPads; k++) s.draft.art_pad[k] = f.art_pad[k];
 }
 MENU_ENTRY("controls/pad", 80, rows_controls_pad_80, reset_controls_pad_80);
+// (1.2) the item wheel's button on a controller (item_wheel_ui.h): kComboPadKeys' values but for ZL and ZR (triggers)
+void rows_controls_pad_85(std::vector<Row>& r) {
+    std::vector<std::string> names;
+    std::vector<int> values;
+    const std::vector<std::string> all = combo_pad_names();
+    for (int i = 0; i < (int)all.size(); i++)
+        if (i != 17 && i != 18) names.push_back(all[i]), values.push_back(i);  // (kComboPadKeys: 17 ZL, 18 ZR)
+    const int at = (int)(std::find(values.begin(), values.end(), s.draft.wheel_pad) - values.begin());
+    add_choice(r, "pad.wheel", "Item wheel button", at < (int)values.size() ? at : 0, names,
+               [values](int i) { s.draft.wheel_pad = values[std::clamp(i, 0, (int)values.size() - 1)]; }, "ItemWheelPad");
+}
+void reset_controls_pad_85() { s.draft.wheel_pad = defaults().wheel_pad; }
+MENU_ENTRY("controls/pad", 85, rows_controls_pad_85, reset_controls_pad_85);
 // Controls > Keyboard and mouse (the keys a keyboard has, as notes, until the keys can be chosen)
 void rows_controls_keys_40(std::vector<Row>& r) {
 #ifdef __ANDROID__
@@ -3945,32 +4111,47 @@ void rows_graphics_20(std::vector<Row>& r) {  // as MHGU's limit row: left / rig
     r.push_back(std::move(row));
 }
 void reset_graphics_20() { s.draft.fps = defaults().fps; }
-// (v11, B8: the suggestion "Extended heat limits") Heat limit, by the frame rate: Normal as it comes; High for a device with
-// a fan (a gaming handheld), with its warning. The game keeps the frames before the heat (perf_hint_set_high_heat, at once)
-// and the code library's build on the phone allows more heat (BuilderService's heat rule, HeatLimit.java). A phone's
+// (v11, B8: the suggestion "Extended heat limits"; 1.2: No limit, the owner's "the one who wants it turns it on, and the
+// device's heat is their own business") Heat limit, by the frame rate: Normal as it comes; High for a device with a fan (a
+// gaming handheld), with its warning; No limit, with its warning in red. The game keeps the frames before the heat
+// (perf_hint_set_heat_limit, at once) and the code library's build on the phone allows more heat, or eases off for none
+// (BuilderService's heat rule, HeatLimit.java). Android's and the maker's own slowing down stays: the help says so.
 void rows_graphics_22(std::vector<Row>& r) {
 #ifdef __ANDROID__
-    add_choice(r, "heat", en_es("Heat limit", "Límite de calor"), s.draft.heat_high ? 1 : 0,
-               {en_es("Normal", "Normal"), en_es("High (fan)", "Alto (ventilador)")}, [](int v) { s.draft.heat_high = v == 1; });
+    const ImU32 RISK_RED = IM_COL32(255, 72, 60, 255);  // (1.2) No limit's warning: red in every theme
+    add_choice(r, "heat", en_es("Heat limit", "Límite de calor"), std::clamp(s.draft.heat_limit, 0, 2),
+               {en_es("Normal", "Normal"), en_es("High (fan)", "Alto (ventilador)"), en_es("No limit", "Sin límite")},
+               [](int v) { s.draft.heat_limit = v; });
     r.back().help = en_es(
         "How much heat the game and the code library's build allow before they ease off. Normal, as it comes: for phones. "
         "High: only for devices with a fan, such as gaming handhelds. The game keeps the frames before the heat (no "
         "power-saving cores, the clocks raised sooner), and the build keeps all its compilers while the device is only warm "
-        "and pauses with the battery at 52 \xC2\xB0" "C instead of 47 \xC2\xB0" "C. The builder's screen has the same switch.",
+        "and pauses with the battery at 52 \xC2\xB0" "C instead of 47 \xC2\xB0" "C. No limit, at your own risk: the app "
+        "eases off for no heat at all. The game raises the clocks sooner still, and the build uses all its compilers and "
+        "never pauses for the battery's heat. Android and the device's maker slow a device that gets too hot down on their "
+        "own whatever this says: that can't be turned off from the app. The builder's screen has the same switch.",
         "Cuánto calor aceptan el juego y la creación de la librería de código antes de aflojar. Normal, como viene: para "
         "teléfonos. Alto: solo para equipos con ventilador, como las consolas portátiles. El juego pone los cuadros antes que "
         "el calor (sin núcleos de ahorro, los relojes suben antes), y la creación sigue con todos sus compiladores mientras "
-        "el equipo solo está tibio y se pausa con la batería a 52 \xC2\xB0" "C en vez de 47 \xC2\xB0" "C. La pantalla de "
-        "creación tiene el mismo interruptor.");
-    if (s.draft.heat_high) {
+        "el equipo solo está tibio y se pausa con la batería a 52 \xC2\xB0" "C en vez de 47 \xC2\xB0" "C. Sin límite, bajo "
+        "tu riesgo: la app no afloja nada por el calor. El juego sube los relojes todavía antes, y la creación usa todos sus "
+        "compiladores y nunca se pausa por el calor de la batería. Android y el fabricante frenan por su cuenta un equipo que "
+        "se calienta demasiado, diga lo que diga esto: eso no se puede quitar desde la app. La pantalla de creación tiene el "
+        "mismo interruptor.");
+    if (s.draft.heat_limit == HEAT_HIGH) {
         r.back().ink = theme().warn;
         note(r, "heat.risk", en_es("Only with a fan. On a phone without one it can get too hot and drain the battery faster; at your own risk.",
                                    "Solo con ventilador. En un teléfono sin uno puede calentarse demasiado y gastar la batería más rápido; bajo tu responsabilidad."),
              theme().warn);
+    } else if (s.draft.heat_limit == HEAT_NONE) {
+        r.back().ink = RISK_RED;
+        note(r, "heat.none", en_es("No limit, at your own risk: neither the game nor the build eases off for the heat. The device can get very hot and use much more battery. Android and the maker still slow it down on their own when it gets too hot: that can't be turned off here.",
+                                   "Sin límite, bajo tu riesgo: ni el juego ni la creación aflojan por el calor. El equipo puede calentarse mucho y gastar mucha más batería. Android y el fabricante igual lo frenan por su cuenta si se calienta demasiado: eso no se puede quitar desde acá."),
+             RISK_RED);
     }
 #endif
 }
-void reset_graphics_22() { s.draft.heat_high = false; }
+void reset_graphics_22() { s.draft.heat_limit = HEAT_NORMAL; }
 MENU_ENTRY("graphics", 22, rows_graphics_22, reset_graphics_22);
 MENU_ENTRY("graphics", 20, rows_graphics_20, reset_graphics_20);
 void rows_graphics_30(std::vector<Row>& r) {
@@ -4773,7 +4954,23 @@ void reset_system_50() {
     s.draft.pause_background = f.pause_background, s.draft.pause_menu = f.pause_menu;
 }
 MENU_ENTRY("system", 50, rows_system_50, reset_system_50);
-void rows_system_70(std::vector<Row>& r) { add_bool(r, "updates", "Check for updates", &s.draft.updates, "Updates"); }
+#ifndef __ANDROID__
+#include "pc/settings_pc_update.inc"  // (1.2: the PC's in-app update, View::Update)
+#endif
+void rows_system_70(std::vector<Row>& r) {
+    add_bool(r, "updates", "Check for updates", &s.draft.updates, "Updates");
+    // (1.2) the in-app update, only in the official app: Android's signed by khorne-hub (GameActivity sets MH_UPDATER for
+    // it), a PC's our release build (pc_update_on); any other copy has the notice that opens the release page
+#ifdef __ANDROID__
+    if (std::getenv("MH_UPDATER") != nullptr)
+        action(r, "updates.now", say("Check now", "Buscar ahora"), []() { app_call_activity("showUpdater"); }, true, "UpdatesNow");
+#else
+    if (pc_update_on()) {
+        action(r, "updates.now", say("Check now", "Buscar ahora"), []() { update_open(); }, true, "UpdatesNow");
+        r.back().value = update_value();
+    }
+#endif
+}
 void reset_system_70() { s.draft.updates = defaults().updates; }
 MENU_ENTRY("system", 70, rows_system_70, reset_system_70);
 void rows_system_90(std::vector<Row>& r) {
@@ -5159,6 +5356,7 @@ void pad_map_rows(std::vector<Row>& r) {
 // the menu's settings; replacing or emptying a slot asks for a second tap. The layout editor's Profile window does the
 // same. The MHGU port's the same rows and texts
 int s_profile = 1;        // the slot View::ProfileSlot shows
+int s_found_n = 0;        // (1.2) the other ports' profiles View::ProfileOther lists (touch_profile_find)
 std::string s_prof_arm;   // the row tapped once that a second tap confirms ("" none)
 std::string s_prof_said;  // what the last action did (a note under the rows)
 // (1.1, A10) a slot's title: "Profile 3", or with the name the player gave it, "Profile 3: Bow"
@@ -5281,8 +5479,63 @@ void profile_slot_rows(std::vector<Row>& r, bool* open) {
     });
     r.back().arrow = false;
     r.back().help = tr("Puts a profile from a .zip made with Export in this slot, with its pictures.");
+    // (1.2) a profile of another of the four ports (MHGU, MHXX, MH4U, MH3U) found on this device, converted into this slot
+    action(r, "ps.other", tr("Import from another game"), []() {
+        s_prof_arm.clear(), s_prof_said.clear();
+        s_found_n = touch_profile_find();
+        push(View::ProfileOther, "po.0");
+    });
+    r.back().help = tr("Brings a profile of MHGU, MHXX, MH4U or MH3U on this device into this slot: the buttons both games have go where they were, with their pictures, and the page says which ones this game hasn't.");
     if (!s_prof_said.empty()) note(r, "ps.said", s_prof_said);
     action(r, "ps.back", tr("Back"), []() { s_prof_arm.clear(), pop(); });
+    r.back().arrow = false;
+}
+// (1.2) Import from another game: the other ports' profiles found on this device (the copies each keeps in
+// Documents/<GAME>/profiles, the .zip files their Export made, khorne-ports' of 1.1), each one's tap bringing it into the
+// slot (a second tap where the slot holds one); a .zip chosen by hand as Import's; the search again. What came, and what
+// has no equivalent here, said below
+void profile_other_rows(std::vector<Row>& r) {
+    touch_profile_import_poll();  // (Choose a file: the .zip the app's screen copied in)
+    if (std::string said; touch_profile_said(&said)) s_prof_said = said, s_prof_arm.clear();
+    const int n = s_profile;
+    const bool used = touch_profile_kind(n) >= 0;
+    if (s_found_n > 0) note(r, "po.what", fmt("Into profile %d. Found on this device:", n));
+    for (int i = 0; i < s_found_n; i++) {
+        const std::string id = "po." + std::to_string(i);
+        const bool arm = s_prof_arm == id;
+        action(r, id, arm ? std::string(tr("Tap again to replace it")) : touch_profile_found_title(i), [id, i, n, used]() {
+            if (used && s_prof_arm != id) {
+                s_prof_arm = id;
+                return;
+            }
+            s_prof_arm.clear(), s_prof_said.clear();
+            touch_profile_import_found(n, i);
+        });
+        r.back().value = touch_profile_found_where(i);
+        r.back().arrow = false;
+        r.back().help = tr("Its buttons into this slot, where they were in that game, with their pictures. A second tap if the slot already holds a profile.");
+    }
+    if (s_found_n <= 0)
+        note(r, "po.none", tr("No profiles of the other games on this device yet. From 1.2 each game keeps a copy of its profiles in Documents/<game>/profiles; a .zip made with Export works too (Choose a file)."));
+    action(r, "po.file", tr("Choose a file"), [n, used]() {
+        if (used && s_prof_arm != "po.file") {
+            s_prof_arm = "po.file";
+            return;
+        }
+        s_prof_arm.clear(), s_prof_said.clear();
+        touch_profile_import_wait(n);
+        app_call_activity("importProfile");
+    });
+    if (s_prof_arm == "po.file") r.back().title = tr("Tap again to replace it");
+    r.back().arrow = false;
+    r.back().help = tr("A .zip made with Export in any of the four games: another game's is converted, as the ones above.");
+    action(r, "po.again", tr("Look again"), []() {
+        s_prof_arm.clear();
+        s_found_n = touch_profile_find();
+    });
+    r.back().arrow = false;
+    if (!s_prof_said.empty()) note(r, "po.said", s_prof_said);
+    action(r, "po.back", tr("Back"), []() { s_prof_arm.clear(), pop(); });
     r.back().arrow = false;
 }
 // The layout group's places on the menu (MENU.md 3.1): the profiles' link on Controls, the floating stick and the
@@ -5385,7 +5638,7 @@ const char* const BIND_TITLES[BINDS] = {
     "Combined button 8", "Combined button 9", "Combined button 10", "Combined button 11", "Combined button 12",
     "Combined button 13", "Combined button 14", "Combined button 15", "Hunter Art 1 / support move 1",
     "Hunter Art 2 / support move 2", "Hunter Art 3 / support move 3", "Support move 4", "Support move 5", "Support move 6",
-    "Support move 7", "Support move 8",
+    "Support move 7", "Support move 8", "Item wheel",
 #ifndef __ANDROID__
     "List of the controls", "Item shortcut 1", "Item shortcut 2", "Item shortcut 3", "Item shortcut 4",
     "Guild Cards", "Gestures", "Friends", "Hunters for Hire",
@@ -5550,12 +5803,22 @@ std::vector<Row> rows_for_view(bool* open) {
         verify_rows(r);
         return r;
     }
+#ifndef __ANDROID__
+    if (s.view == View::Update) {  // (1.2: pc/settings_pc_update.inc)
+        update_rows(r);
+        return r;
+    }
+#endif
     if (s.view == View::Profiles) {
         profile_rows(r);
         return r;
     }
     if (s.view == View::ProfileSlot) {
         profile_slot_rows(r, open);
+        return r;
+    }
+    if (s.view == View::ProfileOther) {  // (1.2)
+        profile_other_rows(r);
         return r;
     }
     if (s.view == View::ColourPreset) {
@@ -5888,7 +6151,8 @@ const Help HELP[] = {
     {"controls", "Auto: they show while no controller is connected. Never: only the settings button stays.",
      "Automático: se ven mientras no haya un mando conectado. Nunca: solo queda el botón de opciones."},
     {"opacity", "How solid the touch controls look.", "Qué tan sólidos se ven los controles táctiles."},
-    {"camera_speed", "How far the camera turns for a drag.", "Cuánto gira la cámara al arrastrar."},
+    {"camera_speed", "How far the camera turns for a drag: at 1.00x about 90 degrees for a drag the screen's height, the same in the four ports; up to 5.00x.",
+     "Cuánto gira la cámara al arrastrar: con 1,00x unos 90 grados por un arrastre del alto de la pantalla, igual en los cuatro ports; hasta 5,00x."},
     {"camera_smooth", "The camera follows your drag over a moment instead of at once, and glides to a stop after your finger does: a steadier turn. Higher is smoother, and a little slower to answer. Off: as before.",
      "La cámara sigue tu arrastre en un momento en vez de al instante, y frena suave después de tu dedo: un giro más parejo. Más alto es más suave, y responde un poco más tarde. No: como antes."},
     {"attack_style", "Pill: A on its upper half, X on the lower, both on the seam. Two buttons: A and X apart. Corner band: the attacks and the guard round the screen's corner.",
@@ -5928,8 +6192,10 @@ const Help HELP[] = {
      "Un botón propio del port, no del juego: un toque fija la cámara en el monstruo y la sigue girando hacia él; otro toque la suelta. El botón de objetivo cambia el monstruo. Se ilumina mientras está fijado, y aparece mientras Fijar objetivo está activado en Controles."},
     {"ArtPad", "A controller button for that Hunter Art (a Prowler: that support move), as a tap on its button on the screen. In a quest it does that alone; elsewhere it is the button it was.",
      "Un botón del mando para esa Arte de Caza (un Felyne cazador: ese movimiento de apoyo), como un toque en su botón en la pantalla. En una misión hace solo eso; en otro lado sigue siendo el botón que era."},
-    {"show_arts", "Buttons for your Hunter Arts, as the touch screen's panel has them (1 to 3, by your Hunting Style), and for a Prowler's support moves. A tap uses the art when the game would let you: its gauge is full and what you are doing can give way to it. The ring round each one is its gauge; lit gold, it is ready; crimson, the art is being performed or its effect lasts. Customize controls and HUD moves and sizes them. A controller and the keys have their own (Controls).",
-     "Botones para tus Artes de Caza, como los tiene el panel de la pantalla táctil (de 1 a 3, según tu Estilo de Caza), y para los movimientos de apoyo de un Felyne cazador. Un toque usa el arte cuando el juego lo permite: su indicador está lleno y lo que estás haciendo puede dar paso a ella. El anillo de cada uno es su indicador; dorado y brillante, está listo; carmesí, el arte se está haciendo o su efecto dura. Personalizar controles y HUD los mueve y los cambia de tamaño. El mando y las teclas tienen los suyos (Controles)."},
+    {"show_arts", "Buttons for your Hunter Arts, as the touch screen's panel has them (1 to 3, by your Hunting Style), and for a Prowler's support moves. A ring round each one fills with its charge; until it is full the button is faded and does nothing. When the art is ready the ring turns green and a tap uses it, as soon as what you are doing can give way to it; crimson, the art is being performed or its effect lasts. Customize controls and HUD moves and sizes them. A controller and the keys have their own (Controls).",
+     "Botones para tus Artes de Caza, como los tiene el panel de la pantalla táctil (de 1 a 3, según tu Estilo de Caza), y para los movimientos de apoyo de un Felyne cazador. Un anillo alrededor de cada uno se llena con su carga; hasta que se llena el botón está atenuado y no hace nada. Cuando el arte está lista el anillo se pone verde y un toque la usa, en cuanto lo que estás haciendo puede dar paso a ella; carmesí, el arte se está haciendo o su efecto dura. Personalizar controles y HUD los mueve y los cambia de tamaño. El mando y las teclas tienen los suyos (Controles)."},
+    {"show_arts_pad", "With the touch controls hidden by a controller (or set to Off), your Hunter Arts' buttons stay on the main screen, each with the ring of its charge: green, the art is ready. So you see when an art is full without opening the touch screen. A tap still uses it; your controller's art buttons too (Controls > Controller). Hunter Arts and support moves has to be on.",
+     "Con los controles táctiles ocultos por un mando (o en No), los botones de tus Artes de Caza siguen en la pantalla principal, cada uno con el anillo de su carga: verde, el arte está lista. Así ves cuándo se llenó un arte sin abrir la pantalla táctil. Un toque la sigue usando; los botones de arte de tu mando también (Controles > Mando). Artes de Caza y movimientos de apoyo tiene que estar activado."},
     {"show_menu_ab", "While a menu of the game's is open and the touch screen is hidden, two plates at the bottom of the screen, Back (B) and Confirm (A): the touch screen's own buttons for its menus (a quest's card, the choice of a character), so they don't need it shown.",
      "Mientras hay un menú del juego abierto y la pantalla táctil está oculta, dos placas abajo en la pantalla, Volver (B) y Confirmar (A): los botones de la pantalla táctil para sus menús (la ficha de una misión, la elección de un personaje), así no hace falta mostrarla."},
     {"show_weapon_tree", "The port's own button, in the Smithy while it shows a weapon (Forge, Upgrade): a tap opens that weapon's tree, with what you have and wear, the weapons before it and the next ones as ?. The right stick's click opens it too. Move it or make it bigger with Customize controls and HUD.",
@@ -5948,6 +6214,12 @@ const Help HELP[] = {
      "Activado: la palanca de movimiento aparece donde apoyas el pulgar cerca de ella, y vuelve a su lugar al levantarlo. Desactivado: se queda donde está."},
     {"show_zr", "The kick (ZR) in a quest. In a town ZR opens the chat with its keyboard up, to write a line at once (as Minus in MHGU's Hub).",
      "La patada (ZR) en una misión. En un pueblo ZR abre el chat con su teclado, para escribir una línea enseguida (como Menos en el Hub de MHGU)."},
+    {"show_item_wheel", "In a quest, your Item Pouch as a ring of eight, page by page as the pouch keeps it: each item always in the same direction, so arranging the pouch arranges the wheel. Hold its button and slide to an item: letting go puts it on the item bar. A tap leaves it open for a tap on an item. A long press on the item bar opens it too. With a keyboard, hold G (Keybinds: Item wheel) and move the mouse; with a controller, hold the button you give it in Controls > Controller and tilt the right stick. Move its button or make it bigger in Customize controls and HUD.",
+     "En una misión, tu bolsa de objetos como un anillo de ocho, página por página como la guarda la bolsa: cada objeto siempre en la misma dirección, así que ordenar la bolsa ordena la rueda. Mantén su botón y desliza hasta un objeto: al soltar queda en la barra de objetos. Un toque la deja abierta para tocar un objeto. Mantener la barra de objetos también la abre. Con teclado, mantén G (Asignación de teclas: Rueda de objetos) y mueve el ratón; con mando, mantén el botón que le asignes en Controles > Mando e inclina la palanca derecha. Mueve su botón o agrándalo en Personalizar controles y HUD."},  // (1.2)
+    {"show_item_wheel_use", "With the item wheel on: the item you pick on it is also used, as a tap on the item bar uses it (Y: with the weapon out, most weapons sheathe it first). Off: it is only put on the bar.",
+     "Con la rueda de objetos activada: el objeto que elijas en ella también se usa, como lo usa un toque en la barra de objetos (Y: con el arma desenvainada, la mayoría de las armas primero la envainan). Apagado: solo queda en la barra."},
+    {"ItemWheelPad", "A controller button that, held, opens the item wheel (with Item wheel on in Buttons on the screen): tilt the right stick toward an item and let go to pick it; L and R turn its page, B closes it. That button is the wheel's then, not the game's.",
+     "Un botón del mando que, mantenido, abre la rueda de objetos (con Rueda de objetos activada en Botones en la pantalla): inclina la palanca derecha hacia un objeto y suelta para elegirlo; L y R cambian de página, B la cierra. Ese botón pasa a ser de la rueda, no del juego."},
     {"show_auto_run", "With Run with the stick on: its small circle with a padlock shown as a button of its own whenever you can run, above the stick or where you put it in Customize controls and HUD. A tap and the hunter runs forward by itself, steered with the camera; another tap, the stick, drawing the weapon or a menu end it.",
      "Con Correr con la palanca activado: su circulito con candado se ve como un botón propio siempre que puedas correr, arriba de la palanca o donde lo pongas en Personalizar controles y HUD. Un toque y el cazador corre solo hacia adelante, guiado con la cámara; otro toque, la palanca, desenvainar o un menú lo terminan."},
     {"show_stick_run", "On: push the movement stick past its edge to run, as before. Slide it up onto the small circle with a padlock that shows above it, which lights up, and lift your thumb there: the run locks and the hunter keeps running forward (steer with the camera), until you touch the stick or the circle again, draw the weapon or open a menu. Off: the stick only walks, and a Run button shows above the attacks instead: it runs while held.",
@@ -6012,10 +6284,12 @@ const Help HELP[] = {
      "El juego se detiene mientras estás en otra app, y sigue donde estaba al volver. Apagado: sigue corriendo, como lo necesita una cacería en línea con otros; mientras tanto gasta batería."},
     {"PauseInMenu", "The game waits while this menu is open, when you play alone. With others in a room it goes on.",
      "El juego espera mientras este menú está abierto, cuando juegas solo. Con otros en una sala, sigue."},
-    {"Updates", "At most once a day the app asks GitHub for the latest version (nothing else is sent) and tells you at the next start when there is a new one. It never downloads or installs anything by itself.",
-     "Como mucho una vez al día la app le pregunta a GitHub cuál es la última versión (no se envía nada más) y te avisa al abrir el juego cuando hay una nueva. Nunca descarga ni instala nada por su cuenta."},
-    {"savefolder", "Where your save is kept. Choose a folder that a sync app shares with your other devices to carry your hunt between them. Your save is copied there first, and the game restarts to use it. The guild cards and event quests go with it.",
-     "Dónde se guarda tu partida. Elige una carpeta que una app de sincronización comparta con tus otros dispositivos para llevar tu cacería entre ellos. Antes se copia ahí tu partida, y el juego se reinicia para usarla. Las tarjetas de gremio y las misiones de evento van con ella."},
+    {"Updates", "At most once a day the app asks GitHub for the latest version (nothing else is sent) and tells you at the next start when there is a new one. It never downloads or installs anything without you.",
+     "Como mucho una vez al día la app le pregunta a GitHub cuál es la última versión (no se envía nada más) y te avisa al abrir el juego cuando hay una nueva. Nunca descarga ni instala nada sin ti."},
+    {"UpdatesNow", "Asks GitHub now for the latest version. With a new one: its size and what changed, and Update downloads it from this project's page, checks that it is the official one and installs it; your save, your settings and your game code stay. Only in the official app.",
+     "Le pregunta ahora a GitHub cuál es la última versión. Si hay una nueva: su tamaño y qué cambia, y Actualizar la descarga de la página de este proyecto, comprueba que sea la oficial y la instala; tu partida, tus ajustes y tu código del juego se quedan. Solo en la app oficial."},
+    {"savefolder", "Where your save is kept. Use khorne-ports to keep it in one folder with your other ports' saves, for a sync app to carry it to your PC and your other phones, or choose any folder. Your save is copied there first, and the game restarts to use it. The guild cards and event quests go with it.",
+     "Dónde se guarda tu partida. Usa khorne-ports para tenerla en una carpeta junto con las partidas de tus otros ports, para que una app de sincronización la lleve a tu PC y a tus otros teléfonos, o elige cualquier carpeta. Antes se copia ahí tu partida, y el juego se reinicia para usarla. Las tarjetas de gremio y las misiones de evento van con ella."},
     {"import", "Brings your save from an emulator or another device. It replaces the one on this device, and the current save is kept in a copy.",
      "Trae tu partida desde un emulador o desde otro dispositivo. Reemplaza la de este dispositivo, y la partida actual queda guardada en una copia."},
     {"export", "Copies your save to a folder you choose, to take it to an emulator or another device.",
@@ -6340,7 +6614,8 @@ void touch_row(ImDrawList* dl, const Row& r, const ImRect& rect, bool lit, bool 
         if (!r.value.empty()) {
             std::string value = r.value + (r.cold ? " *" : "");
             float bs = stepper ? std::min(s.m.row * .84f, font * 2.3f) : 0;
-            const float available = stepper ? room - bs * 2 - font * .4f : room - font * (marker ? 1.4f : .3f);
+            const float available = stepper ? room - bs * 2 - font * .4f
+                                            : room - (r.remove ? forget_side() + font * .6f : 0) - font * (marker ? 1.4f : .3f);
             ImU32 value_ink = !r.enabled ? t.text_off : lit ? ink : r.ink ? r.ink : k.rule;
             const ImVec2 whole = ImGui::CalcTextSize(value.c_str());
             if ((lit || held) && whole.x > available && available > font) {
@@ -6598,7 +6873,7 @@ void draw_rows(std::vector<Row>& rows, bool list = false) {
         bool toggle = r.toggle >= 0 && r.enabled;
         bool plate_row = plated || r.grid;
         // (the title wraps before the value's room: a switch, - value +, or the value)
-        float room = r.grid ? 0 : r.remove ? xs + font * .6f : toggle ? font * 3.6f : stepper ? bs * 2 + font * 5.2f : r.value.empty() ? (r.arrow ? font * 1.2f : 0) : rw * .42f;
+        float room = r.grid ? 0 : r.remove ? xs + font * .6f + (r.value.empty() ? 0 : rw * .42f) : toggle ? font * 3.6f : stepper ? bs * 2 + font * 5.2f : r.value.empty() ? (r.arrow ? font * 1.2f : 0) : rw * .42f;
         float wrap = std::max(font, rw - font * (plate_row ? 1.2f : 1.9f) - room);
         ImVec2 label = ImGui::CalcTextSize(r.title.c_str(), nullptr, false, wrap);
         float h = r.grid ? key_h : std::max(s.m.row, label.y + font * .9f);
@@ -6654,7 +6929,7 @@ void draw_rows(std::vector<Row>& rows, bool list = false) {
                 float x = d < 0 ? right - room : right - bs;
                 ImRect b(x, cy - bs * .5f, x + bs, cy + bs * .5f);
                 ImGui::SetCursorScreenPos(b.Min);
-                ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+                ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, !r.pager);  // (a page at a time: held, no more)
                 ImGui::BeginDisabled(!r.enabled);
                 // (on release, as a tap; held, it repeats: a drag that starts on it changes nothing)
                 bool hit = ImGui::InvisibleButton(d < 0 ? "###less" : "###more", ImVec2(bs, bs), ImGuiButtonFlags_PressedOnClickRelease);
@@ -6663,8 +6938,12 @@ void draw_rows(std::vector<Row>& rows, bool list = false) {
                 ImGui::PopItemFlag();
                 if (hit && r.enabled && taps_ok()) step = d, adjust = r.adjust, focus(r.id);
                 plate(w->DrawList, b, s.m.line * .8f, down, r.enabled);
-                sign(w->DrawList, b.GetCenter(), bs * .24f, d > 0, down ? touch_look().glow : touch_look().ink,
-                     std::max(2.f, s.m.line * 1.4f));
+                if (r.pager)  // (1.2: the page before, the page after)
+                    chevron(w->DrawList, b.GetCenter(), bs * .2f, d, down ? touch_look().glow : touch_look().ink,
+                            std::max(2.f, s.m.line * 1.4f));
+                else
+                    sign(w->DrawList, b.GetCenter(), bs * .24f, d > 0, down ? touch_look().glow : touch_look().ink,
+                         std::max(2.f, s.m.line * 1.4f));
             }
             ImGui::SetCursorScreenPos(next);
         }
@@ -7256,10 +7535,12 @@ void touch_panel(bool* open) {
                               : s.view == View::Buttons  ? tr(s_combos_alone ? "Combined buttons" : "Buttons on the screen")
                               : s.view == View::Conflicts ? tr("Mod conflicts")
                               : s.view == View::Verify   ? tr("Verify game files")
+                              : s.view == View::Update   ? say("Check for updates", "Buscar actualizaciones")
                               : s.view == View::PadList || s.view == View::PadMap ? tr("Map a controller")
                               : s.view == View::ComboEdit ? tr("Combined buttons")
                               : s.view == View::Profiles ? tr("Control profiles")
                               : s.view == View::ProfileSlot ? tr("Control profile")
+                              : s.view == View::ProfileOther ? tr("Import from another game")
                               : s.view == View::ColourPreset ? fmt(en_es("Colour preset %d", "Preset de color %d"), s_colour_preset)
                               : s.view == View::Keybinds ? tr("Keybinds")
                               : chat_options()           ? std::string(cs("Chat options", "Opciones del chat"))
@@ -7465,8 +7746,9 @@ void touch_panel(bool* open) {
         y += error_text(y, left, end - left);
         list_rect = ImRect(left, y, end, bottom);
     } else if (s.view == View::Buttons || s.view == View::ComboEdit || s.view == View::Conflicts || s.view == View::PadList ||
-               s.view == View::PadMap || s.view == View::Profiles || s.view == View::ProfileSlot ||
-               s.view == View::ColourPreset || s.view == View::Keybinds || s.view == View::Chat || s.view == View::Friends || s.view == View::Verify) {  // (the whole width)
+               s.view == View::PadMap || s.view == View::Profiles || s.view == View::ProfileSlot || s.view == View::ProfileOther ||
+               s.view == View::ColourPreset || s.view == View::Keybinds || s.view == View::Chat || s.view == View::Friends || s.view == View::Verify ||
+               s.view == View::Update) {  // (the whole width)
         float y = top + error_text(top, left, end - left);
         list_rect = ImRect(left, y, end, bottom);
     } else if (s.view == View::Keyboard) {  // (the text typed so far, what it takes beside it, the keys under it)
@@ -8263,7 +8545,7 @@ void settings_panel(bool* open) {
         shared_screens_set_fast_top(now.fast_top);  // (FastTopScreen: the same)
         vignette_set(now.vignette);                 // (v11: [Colour] Vignette, the same)
 #ifdef __ANDROID__
-        perf_hint_set_high_heat(now.heat_high);     // (v11: the Heat limit, the same)
+        perf_hint_set_heat_limit(now.heat_limit);   // (v11, 1.2: the Heat limit, the same)
 #endif
     }
     {  // (1.0.2) Screen and HUD > HUD size: the game's HUD follows the row at once, before Save (mh4u.ini keeps it at Save;

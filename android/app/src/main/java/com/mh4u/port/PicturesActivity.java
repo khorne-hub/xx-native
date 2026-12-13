@@ -46,7 +46,8 @@ public class PicturesActivity extends Activity {
     /** The images folder (app_native/touch.cpp profiles_dir + "/images"). */
     static File folder(Activity a) {
         File chosen = SaveFolder.chosen(a);
-        File base = chosen != null ? new File(chosen, "layout profiles") : new File(AppHome.data(a), "layout profiles");
+        // (1.2: in khorne-ports the profiles stay on each device)
+        File base = chosen != null && !SaveFolder.inKhorne(chosen) ? new File(chosen, "layout profiles") : new File(AppHome.data(a), "layout profiles");
         return new File(base, "images");
     }
 

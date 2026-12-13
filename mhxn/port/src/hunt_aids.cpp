@@ -1461,4 +1461,9 @@ void Frame(RCtx* ctx) {
     }
 }
 
+
+int LanguageNow(RCtx* ctx) {  // (1.2, the item wheel)
+    return ReadPlace(ctx).language;
+}
+
 }  // namespace Port::HuntAids

@@ -455,10 +455,11 @@ Hooks::GameState Step(const Guest& g, u32 frame, std::string* area) {
             s.bow_type = g.R8(control + a.bow_controls) == 1 ? 1 : 0;  // (the touch controls' shot: R draws with 1)
             s.weapon_drawn = (g.R32(hunter + a.hunter_flags) >> 8) & 1;
             s.action = g.R16(hunter + HUNTER_ACTION);
-            // the aim (mhxx-bows.md): a bow's aiming mode, MH4U's numbers (0x565 aiming, 0x504 walking so); a bowgun's
-            // aim (R held: action 0x501 or 0x522 there) by its set and number, as the MHGU port's weapon_aiming
+            // the aim (mhxx-bows.md): a bow's aiming mode, MH4U's numbers (0x565; 0x504 is the walk with the bow out,
+            // not an aim: 1.2.1, mhxx_bows.inc); a bowgun's aim (R held: action 0x501 or 0x522 there) by its set and
+            // number, as the MHGU port's weapon_aiming
             const u16 set = g.R16(hunter + a.act_set), no = g.R16(hunter + a.act_set + 4);
-            if (s.ranged == 1) s.aiming = s.action == 0x565 || s.action == 0x504 ? 1 : 0;
+            if (s.ranged == 1) s.aiming = s.action == 0x565 ? 1 : 0;
             if (s.ranged == 2) s.aiming = (set == 1 && no >= 45 && no <= 48) || (set == 2 && no == 16) ? 1 : 0;
         }
         // the item bar: drawn while the hunter is played (a window over the hunt covers it); a Prowler has none

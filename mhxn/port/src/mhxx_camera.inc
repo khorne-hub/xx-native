@@ -281,11 +281,14 @@ void Trace(RCtx* ctx, u32 camera, bool normal_gate, bool special_gate) {
         if (!xxbows::XxHeap(m) || !xxbows::MonsterPlace(ctx, m, place)) continue;
         const float dx = place[0] - ReadF32(ctx, hunter + CHAR_PLACE);
         const float dz = place[2] - ReadF32(ctx, hunter + CHAR_PLACE + 8);
-        slots += fmt::format(" [{} {:08X} vt {:08X} small {} area {} down {} {:.0f} b {:04x}]", i, m, rd32(ctx, m),
-                             rd8(ctx, m + xxbows::tab->em_small), rd8(ctx, m + xxbows::tab->c_area), Down(ctx, m) ? 1 : 0,
-                             std::sqrt(dx * dx + dz * dz), AngleUnits(dx, dz) & 0xffff);
+        slots += fmt::format(" [{} {:08X} vt {:08X} small {} area {} down {} {:.0f} b {:04x} at {:.0f},{:.0f},{:.0f}]", i, m,
+                             rd32(ctx, m), rd8(ctx, m + xxbows::tab->em_small), rd8(ctx, m + xxbows::tab->c_area),
+                             Down(ctx, m) ? 1 : 0, std::sqrt(dx * dx + dz * dz), AngleUnits(dx, dz) & 0xffff, place[0], place[1],
+                             place[2]);
     }
-    LogInfo("camera: hunter area {} (sGameControl {}), ready {} {} there {}; monsters{}", rd8(ctx, hunter + xxbows::tab->c_area),
+    LogInfo("camera: hunter area {} at {:.0f},{:.0f},{:.0f} (sGameControl {}), ready {} {} there {}; monsters{}",
+            rd8(ctx, hunter + xxbows::tab->c_area), ReadF32(ctx, hunter + CHAR_PLACE), ReadF32(ctx, hunter + CHAR_PLACE + 4),
+            ReadF32(ctx, hunter + CHAR_PLACE + 8),
             xxbows::XxHeap(control) ? rd8(ctx, control + 0x41) : -1, rd8(ctx, camera + tab->c_target + 0x1f),
             rd8(ctx, camera + tab->c_target + 0x20), rd8(ctx, camera + tab->c_target + 0x22), slots);
 }

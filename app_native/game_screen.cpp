@@ -31,6 +31,11 @@ constexpr Uint64 kBounceMs = 1500, kSteadyHideMs = 1000, kSteadyShowMs = 1000;
 Uint64 g_hidden_at = 0, g_notice_seen = 0, g_notice_asked_since = 0;
 int g_bounces = 0;
 bool g_notice = false;
+// (post-1.2) game_screen_take_over: the town's large screen handed the touch screen over (its time), and how long the
+// game's menu may take to be asked for after it. It came after the large screen's fade out, the settle and its own fade
+// in: about 300 ms with neither shown, the main screen moved meanwhile (xx-native #21, the World Map's question)
+Uint64 g_take_over_at = 0;
+constexpr Uint64 kTakeOverMs = 500;
 
 }  // namespace
 
@@ -64,6 +69,8 @@ bool game_screen_band() {  // (the question band and the quest's map: the touch 
 }
 
 bool game_screen_talk() { return g_on && g_place == 4 && (g_want || g_shown > 0.f); }
+
+void game_screen_take_over() { g_take_over_at = SDL_GetTicks(); }
 
 bool game_screen_taps(const SDL_FRect& top, SDL_FRect* rect) {
     g_taps = false;
@@ -105,6 +112,12 @@ bool game_screen_view(int w, int h, const SDL_FRect& top, bool allowed, SDL_FRec
         }
     }
     const bool menu = asked && !g_notice;
+    if (g_take_over_at && now - g_take_over_at > kTakeOverMs) g_take_over_at = 0;
+    if (menu && !g_want && g_take_over_at) {  // (the town's large screen handed it over: at once, already faded in)
+        g_take_over_at = 0, g_pending = false, g_want = true, g_shown = 1.f, g_bounces = 0;
+        std::fprintf(stderr, "[screen] the touch screen over the main one at once: the town's screen handed it over (game "
+                             "frame %u)\n", game.frame);
+    }
     if (menu != g_want) {
         if (!g_pending) g_pending = true, g_pending_since = now;
         if (now - g_pending_since >= kSettleMs) {

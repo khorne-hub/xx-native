@@ -1792,7 +1792,9 @@ int main(int argc, char* argv[]) {
             }
             g_touch_mode.store(mode, std::memory_order_relaxed);
         }
-        screen_base = layout;  // (the main screen's own place, before the single screen moves it)
+        // (the main screen's own place, before the single screen moves it; post-1.2: as the layout has it with the touch
+        // screen not shown, the only time the single screen comes over it: android_main.cpp's)
+        if (!bottom_shown || screen_base.top.w <= 0) screen_base = layout;
         if (game_large) {  // (mh3u-ui)
             layout.bottom = game_rect, layout.bottom_shown = true, layout.bottom_part = game_screen_part();
             layout.bottom_alpha = static_cast<u8>(std::clamp(game_alpha, 0.0f, 1.0f) * 255);

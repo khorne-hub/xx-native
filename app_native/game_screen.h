@@ -46,6 +46,11 @@ bool game_screen_shown();
 // (v12) Whether the touch screen over the main one is the quest counter's card above the NPC's talk (place 4): the
 // talk box is the main screen's lowest 31 %, which nothing of the app's may cover (touch.cpp's Confirm and Back plates)
 bool game_screen_talk();
+// (post-1.2) The town's large screen (town.cpp) gave the buttons back to the game, whose menu is on the touch screen now
+// (XX's World Map: a destination tapped with the cursor, its question with the game's own buttons): the touch screen
+// comes over the main one at once if that menu is asked for within a moment, without the settle and the fade, so nothing
+// blinks between the two screens (xx-native #21)
+void game_screen_take_over();
 // (the game draws the menu on the top screen itself: GameState touch_menu_top, mh3n mh3u_onescreen.cpp) Where a finger
 // works that menu as the touch screen (`rect`, window pixels; the main screen at `top`): the touch screen's 320 x 240
 // where the game draws it, for the menus only a finger works (GameState touch_menu_taps: a quest's Item Pouch and Combo

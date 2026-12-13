@@ -489,7 +489,14 @@ void town_set_game(int place, int menu, std::uint32_t frame, int panel) {
         // (the panel's World Map, a talk: the buttons the game's for half a second; the panel's change shows a moment's 1)
         if (menu != 1) g_menu_since = 0;
         else if (g_menu_since == 0) g_menu_since = frame ? frame : 1;
-        else if (frame - g_menu_since >= 30) set_mode(IDLE, "the game took the buttons");
+        else if (frame - g_menu_since >= 30) {
+            // (post-1.2) the large screen goes at once, and the game's menu comes over the main one at once in its
+            // place (game_screen_take_over): its fade out, then the single screen's settle and fade in, left about
+            // 300 ms with neither, the main screen moved meanwhile, a blink (xx-native #21, the World Map's question)
+            set_mode(IDLE, "the game took the buttons");
+            g_view_out = 0;
+            game_screen_take_over();
+        }
         break;
     default:
         break;

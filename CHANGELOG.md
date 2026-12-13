@@ -2,6 +2,32 @@
 
 [Español más abajo](#español)
 
+## 1.2.1
+
+Install over 1.2, or let the app do it: from 1.2 the official app and the official PC version update themselves
+(gear, **System**, **Check now**). **No need to build the game code again:** the code library is the same as
+1.0.2.6's to 1.2's, for each of the four versions. From 1.1 or older, install it by hand as always.
+
+From the app: if Play Protect asks, tap **More details**, then **Install without scanning** (or **Install
+anyway**, depending on the phone), or **Scan app** if you prefer; if it stopped the install, **Try again** on the
+app's screen asks again without downloading anything.
+
+### New
+
+- **Item wheel:** choose where it opens and how big it is. In **Customize controls and HUD**, drag the ring's preview
+  wherever you want it and resize it (50–120 %), or set **Wheel size** and its horizontal and vertical position in
+  **Controls** › **Buttons on the screen** (handy with a controller or keyboard). **Reset** puts it back in the middle
+  at 100 %. Its button still moves and resizes like any other control. Until you move it, the button now sits by the
+  item bar, always whole on the screen.
+
+### Fixed
+
+- **Single-screen mode, the World Map:** with a destination tapped with the pointer, the screen blinked before the
+  game's question: for a moment neither screen was shown, and the game's menu came in at another size. Now the touch
+  screen comes over the main one at once, whole (xx-native #21).
+- **Lock-on with the bow out:** walking no longer pulls the hunter straight at the monster; the stick walks where it
+  points again.
+
 ## 1.2
 
 Install over 1.1. **No need to build the game code again.**
@@ -352,6 +378,33 @@ phone about an hour with 8 GB of memory, over two hours with 4 GB; on a PC 15 to
 ---
 
 ## Español
+
+## 1.2.1
+
+Se instala encima de la 1.2, o la instala la app: desde la 1.2 la app oficial y la versión de PC oficial se
+actualizan solas (engranaje, **Sistema**, **Buscar ahora**). **No hace falta volver a crear el código del juego:** la
+librería de código es la misma de la 1.0.2.6 a la 1.2, para cada una de las cuatro versiones. Desde la 1.1 o una
+anterior, se instala a mano como siempre.
+
+Desde la app: si Play Protect pregunta, toca **Más detalles** y después **Instalar sin analizar** (o **Instalar
+de todos modos**, según el teléfono), o **Analizar app** si lo prefieres; si frenó la instalación, **Reintentar** en
+la pantalla de la app vuelve a preguntar sin descargar nada.
+
+### Nuevo
+
+- **Rueda de objetos:** elige dónde se abre y qué tamaño tiene. En **Personalizar controles y HUD**, arrastra la vista
+  previa del anillo adonde quieras y cambia su tamaño (50–120 %), o ajusta **Tamaño de la rueda** y su posición
+  horizontal y vertical en **Controles** › **Botones en la pantalla** (cómodo con mando o teclado). **Restablecer** la
+  vuelve al centro y al 100 %. Su botón se sigue moviendo y agrandando como cualquier control. Mientras no lo muevas, el
+  botón ahora queda junto a la barra de objetos, siempre entero en la pantalla.
+
+### Arreglado
+
+- **Pantalla única, el Mapa del mundo:** al tocar un destino con el puntero, la pantalla parpadeaba antes de la
+  pregunta del juego: por un momento no se veía ninguna de las dos pantallas, y el menú del juego entraba con otro
+  tamaño. Ahora la pantalla táctil aparece sobre la principal de una, entera (xx-native #21).
+- **Fijado con el arco afuera:** caminar ya no lleva al cazador derecho al monstruo; el stick vuelve a caminar hacia
+  donde apunta.
 
 ## 1.2
 

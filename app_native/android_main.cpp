@@ -1619,7 +1619,10 @@ int main(int argc, char* argv[]) {
             }
             g_touch_mode.store(mode, std::memory_order_relaxed);
         }
-        screen_base_top = layout.top;  // (the main screen's own place, before the single screen moves it)
+        // (the main screen's own place, before the single screen moves it; post-1.2: as the layout has it with the touch
+        // screen not shown, the only time the single screen comes over it. A frame after the town's large screen went,
+        // the place with that screen shown made the game's menu a frame at three quarters of its size, xx-native #21)
+        if (!bottom_shown || screen_base_top.w <= 0) screen_base_top = layout.top;
         if (game_large) {  // (MH3U's single screen: the touch screen, its taps the game's, over the main one)
             layout.bottom = game_rect, layout.bottom_shown = true, layout.bottom_part = game_screen_part();
             layout.bottom_alpha = static_cast<u8>(std::clamp(game_alpha, 0.0f, 1.0f) * 255);

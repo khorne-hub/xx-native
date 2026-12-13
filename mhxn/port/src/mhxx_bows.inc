@@ -259,18 +259,22 @@ void AimHeight(RCtx* ctx, u32 hunter, const Monster& m) {
 
 // ── A bow's shot to the monster (bow_aim, on unless off): MH4U's BowAimStep on these games' actions. The hunter's
 // action at h_action holds MH4U's own numbers for the bow (seen in the runner: 0x569 the draw, 0x56c the charged shot as
-// the button is let go, 0x565 the aiming mode and a moment after each shot, 0x504 walking in it, 0x501 standing). The
+// the button is let go, 0x565 the aiming mode and a moment after each shot, 0x501 standing, 0x504 walking). The
 // arrow leaves the way the hunter faces, so the facing is written toward the monster as the draw's button is let go
 // (that frame whatever the stick, after it only with the stick let be) and through the shot's first SHOT_FRAMES
 // frames. Never during the draw itself, and not in the aiming mode the player raised (its own aim) unless the lock-on
 // is on: then the aim itself follows the monster, its height too. The draw's button: X, or R with the game's Bow
 // Controls at R (Type 2). The monster: the lock-on's, else the nearest large one in view of the camera.
-constexpr u16 BOW_AIMING = 0x565, BOW_AIM_WALK = 0x504, BOW_DRAW = 0x569, BOW_DRAW_WALK = 0x505, BOW_SHOT = 0x573,
-              BOW_SHOT_CHARGED = 0x56c, BOW_SHOT_NEXT = 0x576;
+// (1.2.1) 0x504 is the hunter's walk with the bow out (set 2 number 0, the common walk), not a walk in the aiming mode:
+// counted as the aiming mode, a walk with the lock-on on had its facing written toward the monster every frame, and the
+// hunter walked to the monster whatever way the stick went (Discord 1581730796904124526, as MH4U's 4u-native #58 of
+// 1.0). Only 0x565 is the aiming mode now; the stick pushed in it is a walk, which ends it.
+constexpr u16 BOW_AIMING = 0x565, BOW_DRAW = 0x569, BOW_DRAW_WALK = 0x505, BOW_SHOT = 0x573, BOW_SHOT_CHARGED = 0x56c,
+              BOW_SHOT_NEXT = 0x576;
 constexpr int SHOT_FRAMES = 10;
 bool BowShot(u16 a) { return a == BOW_SHOT || a == BOW_SHOT_CHARGED || a == BOW_SHOT_NEXT; }
 bool BowDraw(u16 a) { return a == BOW_DRAW || a == BOW_DRAW_WALK; }
-bool BowAim(u16 a) { return a == BOW_AIMING || a == BOW_AIM_WALK; }
+bool BowAim(u16 a) { return a == BOW_AIMING; }
 
 // ── The lock-on with a bowgun (the MHGU port's mousecam_lock_shot, MH4U's LockShotStep): while it is on, the hunter
 // turns to the monster as a bowgun fires (A held, and LOCK_SHOT_AFTER frames after it is let go) and while it aims
